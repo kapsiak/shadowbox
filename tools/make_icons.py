@@ -213,26 +213,35 @@ def key():
     save(img, "key")
 
 
-def mark():
+def draw_mark(ss=SS):
     """The wordmark's mark: the third-angle projection symbol drawn for a block. A square frustum
     seen end on (two nested squares) beside its front view (a trapezoid, narrow end towards the
-    squares), on a shared centre line. Twice as wide as tall; the inner square is a separate
-    image so it can take the accent colour."""
+    squares), on a shared centre line. Twice as wide as tall, drawn ss times oversize; the inner
+    square is a separate image so it can take the accent colour."""
     w, h = SIZE * 2, SIZE
-    ink = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
-    accent = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
+    ink = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
+    accent = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
     d, a = ImageDraw.Draw(ink), ImageDraw.Draw(accent)
+
+    def k(v):
+        return v * ss
+
     cy, big, small, stroke = 48, 34, 16, 10
     sq = 52
-    d.rectangle((s(sq - big), s(cy - big), s(sq + big), s(cy + big)), outline=WHITE, width=s(stroke))
-    a.rectangle((s(sq - small), s(cy - small), s(sq + small), s(cy + small)), fill=WHITE)
+    d.rectangle((k(sq - big), k(cy - big), k(sq + big), k(cy + big)), outline=WHITE, width=k(stroke))
+    a.rectangle((k(sq - small), k(cy - small), k(sq + small), k(cy + small)), fill=WHITE)
     left, right = 112, 180
     trapezoid = [(left, cy - small), (right, cy - big), (right, cy + big), (left, cy + small)]
-    d.polygon([(s(x), s(y)) for x, y in trapezoid], outline=WHITE, width=s(stroke))
+    d.polygon([(k(x), k(y)) for x, y in trapezoid], outline=WHITE, width=k(stroke))
     for x0, x1 in ((4, 12), (92, 104), (186, 191)):
-        d.rectangle((s(x0), s(cy - 1.5), s(x1), s(cy + 1.5)), fill=WHITE)
-    ink.resize((w, h), Image.LANCZOS).save(OUT / "mark.png")
-    accent.resize((w, h), Image.LANCZOS).save(OUT / "mark_accent.png")
+        d.rectangle((k(x0), k(cy - 1.5), k(x1), k(cy + 1.5)), fill=WHITE)
+    return ink, accent
+
+
+def mark():
+    ink, accent = draw_mark()
+    ink.resize((SIZE * 2, SIZE), Image.LANCZOS).save(OUT / "mark.png")
+    accent.resize((SIZE * 2, SIZE), Image.LANCZOS).save(OUT / "mark_accent.png")
     return ink, accent
 
 

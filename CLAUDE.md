@@ -33,6 +33,11 @@ The title lives only in `game.project` (`[project] title`) and is read at runtim
   main menu) into `bundles/<version>/` and zips it for itch.io or static hosting.
   `--demo` builds only what `levels/demo.lua` lists (packs, `limit` caps a pack's first levels;
   `tools/demo_resources.lua` derives the files and rule cards) into `bundles/<version>-demo/`.
+- Store art: with the debug game running, `python3 tools/store_art.py capture [names]` poses
+  `tools/store_art/initials.lua` (shadows spell T and A) through the bridge command
+  `third_angle.pose` (`main/pose_screen`, debug only), drawn at 2x in tiles that fit the window
+  and stitched into `store/raw/`; `compose [names]` adds the wordmark at each store's sizes into
+  `store/<store>/` (Steam capsules, hero, logo; itch cover, banner; Play feature graphic; icons).
 - Regenerate icons / sounds: `python3 tools/make_icons.py` (also the web splash `web/splash.png`
   and the desktop app icons), `python3 tools/make_sounds.py`
   (then refresh `ui/hud.atlas` from `ui/icons/*.png`). New or updated fonts: run

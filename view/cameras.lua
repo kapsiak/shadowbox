@@ -3,15 +3,28 @@ local M = {}
 
 local passes = {}
 
-local function lens(position, rotation, fov, aspect, near, far)
+-- A tile { n, i, j } narrows the lens to column i, row j (from the bottom left) of an n by n
+-- grid over the frame, so a picture larger than the window can be drawn in parts (key art).
+local function projection(fov, aspect, near, far, tile)
+	if not tile then
+		return vmath.matrix4_perspective(fov, aspect, near, far)
+	end
+	local top = near * math.tan(fov / 2)
+	local right = top * aspect
+	local w, h = 2 * right / tile.n, 2 * top / tile.n
+	local left, bottom = -right + w * tile.i, -top + h * tile.j
+	return vmath.matrix4_frustum(left, left + w, bottom, bottom + h, near, far)
+end
+
+local function lens(position, rotation, fov, aspect, near, far, tile)
 	local view = vmath.inv(vmath.matrix4_compose(position, rotation, vmath.vector3(1, 1, 1)))
-	local proj = vmath.matrix4_perspective(fov, aspect, near, far)
+	local proj = projection(fov, aspect, near, far, tile)
 	local frustum = proj * view
 	return { view = view, proj = proj, frustum = frustum, inverse = vmath.inv(frustum), options = { frustum = frustum } }
 end
 
-function M.set(name, position, rotation, fov, aspect, near, far)
-	passes[name] = lens(position, rotation, fov, aspect, near, far)
+function M.set(name, position, rotation, fov, aspect, near, far, tile)
+	passes[name] = lens(position, rotation, fov, aspect, near, far, tile)
 end
 
 function M.shot(position, rotation, fov, aspect, near, far, x, y, w, h)

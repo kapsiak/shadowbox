@@ -19,6 +19,7 @@ local storage = require "main.storage"
 local menu_screen = require "main.menu_screen"
 local play_screen = require "main.play_screen"
 local select_screen = require "main.select_screen"
+local pose_screen = require "main.pose_screen"
 local board_pool = require "view.board_pool"
 local thumbs = require "view.thumbs"
 local progress = require "game.progress"
@@ -376,6 +377,12 @@ function init(self)
 		go.set(backdrop, "corner", vmath.vector4(tray.chamfer, 0, 0, 0))
 	end
 	switchTo(self, menu_screen.enter(self.showcase, self.pool, self.rules))
+	if is_debug and automation_bridge then
+		automation_bridge.command("third_angle.pose", function(pose)
+			self.pose = pose
+			return { posed = true }
+		end)
+	end
 	audio.startMusic()
 	local info = screenInfo(self)
 	self.screen.module.layout(self.screen, info)
@@ -384,6 +391,10 @@ end
 
 function update(self, dt)
 	self.time = self.time + dt
+	if self.pose then
+		switchTo(self, pose_screen.enter(self.pose, self.pool))
+		self.pose = nil
+	end
 	local info = screenInfo(self)
 	local screen = self.screen
 	screen.module.layout(screen, info)

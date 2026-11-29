@@ -44,3 +44,6 @@ show_made_with_defold = 0
 show_console_banner = 0
 
 
+
+[automation_bridge]
+application_api = 1
