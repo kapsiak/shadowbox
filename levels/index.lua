@@ -4,7 +4,7 @@ return {
 			title = "Shadows",
 			packs = { "basics", "windows", "transport", "towers", "overhead" },
 		},
-		{ title = "Light", after = { "windows" }, packs = { "glass" } },
+		{ title = "Light", after = { "windows" }, packs = { "glass", "garden" } },
 		{
 			title = "Numbers",
 			after = { "windows" },

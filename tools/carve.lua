@@ -6,10 +6,20 @@ local solver = require "solver"
 local channels = require "core.channels"
 
 local PALETTE = { "coral", "sky", "mint", "butter", "lilac", "peach", "teal", "rose", "sage" }
+local GLASS_PALETTE = { "slate", "glass:cyan", "glass:yellow", "glass:magenta" }
 local NEIGHBORS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
 
 local function key(c)
 	return c[1] .. "," .. c[2] .. "," .. c[3]
+end
+
+local function regionName(material)
+	return type(material) == "table" and "glass:" .. material.glass or material
+end
+
+local function material(name)
+	local glass = name:match("^glass:(%a+)$")
+	return glass and { glass = glass } or name
 end
 
 local function readSculpture(path)
@@ -27,7 +37,7 @@ local function readSculpture(path)
 					cells[#cells + 1] = c
 					at[key(c)] = #cells
 					if coloured then
-						region[#cells] = assert(def.pieces[row:sub(x, x)], "no colour for " .. row:sub(x, x))
+						region[#cells] = regionName(assert(def.pieces[row:sub(x, x)], "no colour for " .. row:sub(x, x)))
 					end
 				end
 			end
@@ -131,8 +141,12 @@ local function colours(cells, at, owner, count, region)
 			drawn[region[i]] = true
 		end
 	end
+	local palette = PALETTE
+	for name in pairs(drawn) do
+		palette = name:match("^glass:") and GLASS_PALETTE or palette
+	end
 	local names, listed = {}, {}
-	for _, name in ipairs(PALETTE) do
+	for _, name in ipairs(palette) do
 		names[#names + 1], listed[name] = name, true
 	end
 	for name in pairs(drawn) do
@@ -155,7 +169,7 @@ local function colours(cells, at, owner, count, region)
 		local best
 		for _, name in ipairs(names) do
 			local clash = false
-			for q in pairs(touching[p]) do
+			for q in pairs(name:match("^glass:") and {} or touching[p]) do
 				clash = clash or chosen[q] == name
 			end
 			if not clash and (not best or better(p, name, best)) then
@@ -197,10 +211,10 @@ local function materials(names, count, glass, opaque)
 	return out
 end
 
-local function mixes(lvl, glass)
+local function mixes(lvl)
 	local plain = { [0] = true, [7] = true }
-	for _, name in ipairs(glass or {}) do
-		plain[channels.light.names[name]] = true
+	for _, piece in ipairs(lvl.pieces) do
+		plain[piece.value.light] = true
 	end
 	local n = 0
 	for _, target in pairs(lvl.targets) do
@@ -228,6 +242,9 @@ local function toLevel(def, cells, at, size, region, owner, count, glass, opaque
 		end
 	end
 	local names = colours(cells, at, owner, count, region)
+	for p, name in ipairs(names) do
+		names[p] = material(name)
+	end
 	local pieces = {}
 	for p, material in ipairs(materials(names, count, glass, opaque)) do
 		pieces[letters[p]] = material
@@ -311,7 +328,7 @@ for _ = 1, opts.tries do
 		local lvl_def = toLevel(def, cells, at, size, region, owner, count, opts.glass, opts.opaque)
 		local text = format(lvl_def)
 		local lvl = level.parse(lvl_def)
-		local mixed = lvl and mixes(lvl, opts.glass) or 0
+		local mixed = lvl and mixes(lvl) or 0
 		if lvl and not seen[text] and mixed >= opts.mixes then
 			seen[text] = true
 			local report = solver.analyse(lvl, { limit = opts.limit })
