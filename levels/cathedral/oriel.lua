@@ -1,0 +1,21 @@
+return {
+	name = "Oriel",
+	pieces = { A = { glass = "magenta" }, B = "slate", C = { glass = "yellow" }, D = { glass = "cyan" }, E = "slate", F = { glass = "yellow" } },
+	layers = {
+		{ ".CC.",
+		  ".D..",
+		  "...." },
+		{ "DFCC",
+		  "DDD.",
+		  "E..." },
+		{ "FFBB",
+		  "E.D.",
+		  "E..." },
+		{ "FAAB",
+		  "F...",
+		  "...." },
+		{ ".A..",
+		  "....",
+		  "...." },
+	},
+}

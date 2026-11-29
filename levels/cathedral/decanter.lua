@@ -1,0 +1,21 @@
+return {
+	name = "Decanter",
+	pieces = { A = "slate", B = { glass = "magenta" }, C = "slate", D = { glass = "cyan" }, E = { glass = "yellow" }, F = { glass = "magenta" } },
+	layers = {
+		{ "DDE",
+		  "FEE",
+		  "FFE" },
+		{ "DDC",
+		  "D.C",
+		  "BB." },
+		{ ".A.",
+		  "DCC",
+		  ".B." },
+		{ ".AA",
+		  ".A.",
+		  "..." },
+		{ ".A.",
+		  "...",
+		  "..." },
+	},
+}

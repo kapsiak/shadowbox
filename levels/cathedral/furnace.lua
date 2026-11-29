@@ -1,0 +1,21 @@
+return {
+	name = "Furnace",
+	pieces = { A = "slate", B = { glass = "magenta" }, C = { glass = "cyan" }, D = "slate", E = { glass = "yellow" }, F = { glass = "yellow" }, G = { glass = "magenta" } },
+	layers = {
+		{ "EFFF",
+		  "EEFF",
+		  "EGGF" },
+		{ "D..C",
+		  "D.BB",
+		  "EG.." },
+		{ "CCCC",
+		  "D..B",
+		  "...." },
+		{ ".A..",
+		  ".A..",
+		  "...." },
+		{ ".A..",
+		  "....",
+		  "...." },
+	},
+}

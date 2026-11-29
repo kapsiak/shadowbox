@@ -3,6 +3,7 @@ package.path = "./?.lua;./tools/?.lua;" .. package.path
 local level = require "core.level"
 local source_data = require "core.source"
 local solver = require "solver"
+local matters = require "matters"
 local channels = require "core.channels"
 
 local PALETTE = { "coral", "sky", "mint", "butter", "lilac", "peach", "teal", "rose", "sage" }
@@ -302,6 +303,8 @@ while i <= #arg do
 		opts.min, opts.max = tonumber(opts.min), tonumber(opts.max)
 	elseif a == "-f" then
 		opts.free = true
+	elseif a == "-x" then
+		opts.matters = true
 	elseif a == "-g" then
 		i = i + 1
 		opts.glass = {}
@@ -328,10 +331,15 @@ for _ = 1, opts.tries do
 		local lvl_def = toLevel(def, cells, at, size, region, owner, count, opts.glass, opts.opaque)
 		local text = format(lvl_def)
 		local lvl = level.parse(lvl_def)
-		local mixed = lvl and mixes(lvl) or 0
+		local mixed, report = lvl and mixes(lvl) or 0, nil
 		if lvl and not seen[text] and mixed >= opts.mixes then
 			seen[text] = true
-			local report = solver.analyse(lvl, { limit = opts.limit })
+			report = solver.analyse(lvl, { limit = opts.limit })
+			if opts.matters and not matters.check(lvl_def, report.solutions, opts.limit) then
+				report = nil
+			end
+		end
+		if report then
 			local turns = 0
 			for _, p in ipairs(report.pieces) do
 				turns = turns + (p.must_turn and 1 or 0)

@@ -1,0 +1,21 @@
+return {
+	name = "Lighthouse",
+	pieces = { A = { glass = "yellow" }, B = "slate", C = { glass = "magenta" }, D = { glass = "cyan" }, E = "slate" },
+	layers = {
+		{ "AAAA",
+		  "DDA.",
+		  "DD.." },
+		{ ".CA.",
+		  ".DD.",
+		  "...." },
+		{ ".CC.",
+		  ".C..",
+		  "...." },
+		{ "EEBB",
+		  ".CC.",
+		  "...." },
+		{ ".EB.",
+		  "....",
+		  "...." },
+	},
+}

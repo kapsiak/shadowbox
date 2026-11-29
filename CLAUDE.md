@@ -21,7 +21,8 @@ The title lives only in `game.project` (`[project] title`) and is read at runtim
   sculpture into random pieces and prints the best cuts (fewest solutions) as level files.
   `-g cyan,yellow -q 1 -m 2` makes all but one piece glass and keeps cuts with 2+ mixed wall cells.
   A sculpture whose `pieces` colours its letters is cut inside those regions; `-f` cuts freely
-  and each piece takes the region colour most of its cubes have (touching pieces always differ).
+  and each piece takes the region colour most of its cubes have (touching opaque pieces always
+  differ; touching glass may share). A region may be glass (`G = { glass = "cyan" }`).
   Sculptures live in `tools/sculptures/<pack>/` (everything under `levels/` is bundled).
 - Input bindings: `luajit tools/make_bindings.lua` writes every bindable key in `input/controls`
   into `input/game.input_binding` (rerun after changing the key list).
@@ -260,6 +261,14 @@ changing chapter fades in place. Unlocking branches by part (`levels/index.lua`)
 Numbers open after Windows; a pack opens at half of each pack it follows. The solve that opens
 chapters shows a "New chapter" card (merged with "Chapter complete"); saves are version 3
 (`visited` chapters). Next: a second Glass pack, then mixed packs in a Mixed part.
+
+Fourteenth session (content): two packs after Glass in Light, both awaiting play-test. Garden
+(20, accent sage, two walls): themed, drawn in cyan, yellow, magenta and slate only (primaries
+stacked go dark, so reds are magenta before yellow, greens yellow before cyan), carved with `-f`;
+touching glass pieces may share a colour so subjects read (edge banding may be needed to tell
+them apart). Cathedral (20, accent sky): abstract 3-deep boards, 21-33 cubes, 5-7 pieces, two
+slate (one in Arcade), carved with `-g cyan,yellow,magenta -q 2 -m 4`; one colour per piece made
+cuts trivial, the second slate made them search. All 40 unique. Next: mixed packs in a Mixed part.
 
 Next, in order:
 0. In the game: credits line breaks look wrong (ask the user what they see); the hint ghost's
