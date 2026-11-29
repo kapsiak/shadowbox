@@ -37,7 +37,7 @@ The title lives only in `game.project` (`[project] title`) and is read at runtim
   `tools/store_art/initials.lua` (shadows spell T and A) through the bridge command
   `third_angle.pose` (`main/pose_screen`, debug only), drawn at 2x in tiles that fit the window
   and stitched into `store/raw/`; `compose [names]` adds the wordmark at each store's sizes into
-  `store/<store>/` (Steam capsules, hero, logo; itch cover, banner; Play feature graphic; icons).
+  `store/<store>/` (Steam capsules, hero, logo; itch cover, banner, page background tile; Play feature graphic; icons).
 - Store screenshots: `python3 tools/screenshots.py [-s desktop,apple,google_play] [shots]` stages
   real screens through `third_angle.stage` (`main/stage`, debug only: levels with the lowest
   pieces placed, a rule card, the select, the menu; phone sets force the touch interface at a

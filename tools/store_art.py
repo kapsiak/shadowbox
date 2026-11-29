@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -57,6 +58,7 @@ ARTS = {
 }
 ICONS = {"apple/app_icon": 1024, "google_play/app_icon": 512, "steam/community_icon": 184}
 LOGO = ("steam/library_logo", (1280, 720))
+BACKGROUND = ("itch/background", 97)
 FADED = {"steam/page_background": 0.55}
 
 
@@ -247,6 +249,18 @@ def icon(side):
     return img
 
 
+def background(cell):
+    """A seamless tile of the room's isometric lattice (materials/background.fp), two periods each
+    way: vertical lines `cell` pixels apart and lines at 30 and 150 degrees through their joints."""
+    w, h = 4 * cell, round(4 * cell / math.sqrt(3))
+    y, x = np.mgrid[0:h, 0:w] + 0.5
+    along = np.stack((x, 0.5 * x + 0.866 * y, -0.5 * x + 0.866 * y)) / cell
+    d = (np.abs((along + 0.5) % 1 - 0.5) * cell).min(axis=0)
+    lines = np.clip(1.25 - d, 0, 1)[..., None] * 0.22
+    rgb = np.array(ROOM) * (1 - lines) + 153 * lines
+    return Image.fromarray(rgb.round().astype(np.uint8)).convert("RGBA")
+
+
 def compose(names):
     for name in names:
         if name in ARTS:
@@ -259,6 +273,8 @@ def compose(names):
             mark = wordmark(round(w * 0.9 / 7.7), "row")
             img.alpha_composite(mark, ((w - mark.width) // 2, (h - mark.height) // 2))
             save(img, name)
+        elif name == BACKGROUND[0]:
+            save(background(BACKGROUND[1]), name)
 
 
 def main():
@@ -270,7 +286,7 @@ def main():
     if args.step == "capture":
         capture(args.port or findPort(), args.names or list(ARTS))
     else:
-        compose(args.names or [*ARTS, *ICONS, LOGO[0]])
+        compose(args.names or [*ARTS, *ICONS, LOGO[0], BACKGROUND[0]])
 
 
 if __name__ == "__main__":
