@@ -13,6 +13,15 @@ local GAP = 0.58
 local TURN = 0.32
 local SAMPLES = 32
 local FOCUS_HEIGHT = 0.45
+local TILE_DP = 190
+local TILE_ASPECT = 0.58
+local MAX_TILES = 5
+
+local function frame(screen)
+	local short = math.min(screen.w, screen.h)
+	local margin = math.max(short * 0.04, 16 * screen.scale) + math.max(screen.safe.left, screen.safe.right)
+	return short, margin, math.min(short * 0.06, 34 * screen.scale)
+end
 
 local function trailDots(dots, at, node, accent, lit)
 	local samples, length = { { at(0) } }, 0
@@ -61,8 +70,7 @@ end
 
 function M.compute(screen, catalog, saved, chapter)
 	local w, h, safe = screen.w, screen.h, screen.safe
-	local short = math.min(w, h)
-	local margin = math.max(short * 0.04, 16 * screen.scale) + math.max(safe.left, safe.right)
+	local short, margin, title_size = frame(screen)
 	local node = math.min(math.max(NODE_DP * screen.scale, short * 0.17), short * 0.28)
 	local pack = catalog.packs[chapter]
 	local usable = w - 2 * (margin + node * (TURN + 0.1))
@@ -72,27 +80,18 @@ function M.compute(screen, catalog, saved, chapter)
 	local left = cx - cell * columns / 2
 	local open_all = screen.settings and screen.settings.open_all
 	local cur_p, cur_l = progress.next(saved, catalog, 1, 0, open_all)
-
-	local title_size = math.min(short * 0.06, 34 * screen.scale)
 	local y = h - safe.top - margin - title_size * 0.6
 	local back = M.backKey(screen)
 	local layout = {
 		back = back,
 		title = { text = "Levels", x = cx, y = y, size = title_size },
-		marks = {}, nodes = {}, trail = {}, calm = screen.settings and screen.settings.reduced_motion,
+		kind = "chapter", nodes = {}, trail = {}, calm = screen.settings and screen.settings.reduced_motion,
 	}
 	y = y - title_size * 1.25
-	local count, arrow = #catalog.packs, title_size * 1.3
-	local reach = cx - (back.x + back.size / 2) - arrow * 0.6
-	local mark_gap = math.min(title_size * 0.9, (reach - arrow * 0.6) / (count / 2))
-	for p = 1, count do
-		layout.marks[p] = {
-			chapter = p, current = p == chapter, enabled = progress.isPackOpen(saved, catalog, p, open_all),
-			x = cx + (p - (count + 1) / 2) * mark_gap, y = y, size = title_size * 0.32, hit = mark_gap,
-			accent = catalog.packs[p].accent,
-		}
-	end
-	local arrow_x = count / 2 * mark_gap + arrow * 0.6
+	local part = catalog.parts[pack.part]
+	local arrow = title_size * 1.3
+	local arrow_x = math.min(cx - (back.x + back.size / 2) - arrow * 0.6, title_size * 4.5)
+	layout.part = { text = part.title, x = cx, y = y, size = title_size * 0.5 }
 	layout.arrows = {
 		prev = { x = cx - arrow_x, y = y, size = arrow },
 		next = { x = cx + arrow_x, y = y, size = arrow },
@@ -136,17 +135,78 @@ function M.compute(screen, catalog, saved, chapter)
 	return layout
 end
 
+-- A tile's parts, from its box: title (fitted by the GUI within `max_w`), accent rule, count,
+-- progress bar, and a corner for the lock, check or "New" tag.
+local function tileParts(tile, size)
+	local pad = size * 0.5
+	local left, top, bottom = tile.x - tile.w / 2, tile.y + tile.h / 2, tile.y - tile.h / 2
+	local title_y = top - pad - size * 0.22
+	local bar_h = size * 0.22
+	local bar_y = bottom + pad * 0.9
+	tile.title = { x = left + pad, y = title_y, size = size * 0.75, max_w = tile.w - 3 * pad - (tile.new and size * 1.6 or 0) }
+	tile.rule = { x = left + pad + size * 0.8, y = title_y - size * 0.6, w = size * 1.6, h = size * 0.1 }
+	tile.count = { x = left + pad, y = bar_y + bar_h + size * 0.35, size = size * 0.5 }
+	tile.bar = { left = left + pad, y = bar_y, w = tile.w - 2 * pad, h = bar_h }
+	tile.icon = { x = tile.x + tile.w / 2 - pad, y = title_y, size = size * 0.45 }
+	tile.tag = { x = tile.x + tile.w / 2 - pad * 0.6 - size * 0.8, y = title_y, w = size * 1.6, h = size * 0.72, size = size * 0.45 }
+end
+
+-- `focus_pack` is scrolled into view; without it, the pack holding the next level.
+function M.overview(screen, catalog, saved, focus_pack)
+	local w, h, safe = screen.w, screen.h, screen.safe
+	local _, margin, title_size = frame(screen)
+	local open_all = screen.settings and screen.settings.open_all
+	local cur_p = progress.next(saved, catalog, 1, 0, open_all)
+	focus_pack = focus_pack or cur_p
+	local room, gap = w - 2 * margin, title_size * 0.5
+	local columns = math.max(2, math.min(MAX_TILES, math.floor((room + gap) / (TILE_DP * screen.scale + gap))))
+	local tile_w = math.min((room - gap * (columns - 1)) / columns, TILE_DP * screen.scale * 1.2)
+	local usable = tile_w * columns + gap * (columns - 1)
+	local tile_h = tile_w * TILE_ASPECT
+	local left = w / 2 - usable / 2
+	local y = h - safe.top - margin - title_size * 0.6
+	local layout = {
+		kind = "overview", back = M.backKey(screen),
+		title = { text = "Levels", x = w / 2, y = y, size = title_size },
+		parts = {}, tiles = {}, calm = screen.settings and screen.settings.reduced_motion,
+	}
+	y = y - title_size * 1.4
+	local focus_y
+	for _, part in ipairs(catalog.parts) do
+		y = y - title_size * 0.7
+		layout.parts[#layout.parts + 1] = { text = part.title, x = left, y = y, w = usable, size = title_size * 0.75 }
+		y = y - title_size * 0.75
+		for i, p in ipairs(part.packs) do
+			local column = (i - 1) % columns
+			if column == 0 then
+				y = y - tile_h - (i > 1 and gap or 0)
+			end
+			local pack = catalog.packs[p]
+			local open = progress.isPackOpen(saved, catalog, p, open_all)
+			local solved = progress.solvedCount(saved, pack)
+			local tile = {
+				id = p, x = left + column * (tile_w + gap) + tile_w / 2, y = y + tile_h / 2, w = tile_w, h = tile_h,
+				text = pack.title, accent = pack.accent, enabled = open, current = p == cur_p,
+				detail = ("%d / %d"):format(solved, #pack.keys), share = solved / #pack.keys,
+				done = solved == #pack.keys, new = progress.isNew(saved, catalog, p),
+			}
+			tileParts(tile, title_size)
+			layout.tiles[#layout.tiles + 1] = tile
+			if p == focus_pack then
+				focus_y = tile.y
+			end
+		end
+		y = y - gap
+	end
+	layout.max_scroll = math.max(0, safe.bottom + margin - y)
+	layout.focus = focus_y and math.max(0, math.min(layout.max_scroll, h * FOCUS_HEIGHT - focus_y)) or 0
+	return layout
+end
+
 function M.backKey(screen)
 	local size = hud_layout.keySize(math.min(screen.w, screen.h), screen.scale)
 	local margin = size * 0.35
 	return { x = screen.safe.left + margin + size / 2, y = screen.h - screen.safe.top - margin - size / 2, size = size }
-end
-
-function M.chapterOf(catalog, saved, last, open_all)
-	if last and catalog.packs[last.pack] then
-		return last.pack
-	end
-	return progress.next(saved, catalog, 1, 0, open_all) or 1
 end
 
 return hot(..., M)

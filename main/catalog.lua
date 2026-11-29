@@ -125,13 +125,34 @@ function M.load(index_path, read)
 		return nil, err
 	end
 	local limits = index.limit or {}
-	local catalog = { packs = {} }
-	for i, id in ipairs(index.packs) do
-		local pack, pack_err = loadPack(read, id, limits[id])
-		if not pack then
-			return nil, pack_err
+	local catalog = { packs = {}, parts = {} }
+	local where = {}
+	for p, part in ipairs(index.parts) do
+		catalog.parts[p] = { title = part.title, packs = {} }
+		for i, id in ipairs(part.packs) do
+			local pack, pack_err = loadPack(read, id, limits[id])
+			if not pack then
+				return nil, pack_err
+			end
+			local n = #catalog.packs + 1
+			catalog.packs[n], where[id], pack.part = pack, n, p
+			catalog.parts[p].packs[i] = n
 		end
-		catalog.packs[i] = pack
+	end
+	-- A part's first pack follows the packs in `after` (those not in this catalog are skipped);
+	-- the others follow the pack before them.
+	for p, part in ipairs(catalog.parts) do
+		for i, n in ipairs(part.packs) do
+			local requires = {}
+			if i > 1 then
+				requires[1] = part.packs[i - 1]
+			else
+				for _, id in ipairs(index.parts[p].after or {}) do
+					requires[#requires + 1] = where[id]
+				end
+			end
+			catalog.packs[n].requires = requires
+		end
 	end
 	return catalog
 end

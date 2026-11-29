@@ -12,7 +12,7 @@ local lessons = require "game.lessons"
 
 local M = {}
 
-M.VERSION = 2
+M.VERSION = 3
 
 local function levelIndex(catalog)
 	local index = {}
@@ -93,6 +93,19 @@ migrations[1] = function(data, index)
 		end
 	end
 	saved.seen = seen
+	data.progress = saved
+	return data
+end
+
+migrations[2] = function(data, index)
+	local saved = type(data.progress) == "table" and data.progress or {}
+	local visited = {}
+	for key, value in pairs(type(saved.solved) == "table" and saved.solved or {}) do
+		if value == true and index[key] then
+			visited[key:match("^[^/]+")] = true
+		end
+	end
+	saved.visited = visited
 	data.progress = saved
 	return data
 end

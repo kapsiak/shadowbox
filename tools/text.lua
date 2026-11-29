@@ -58,7 +58,12 @@ local function showRules()
 	handle:close()
 end
 
-local packs = dofile("levels/index.lua").packs
+local packs = {}
+for _, part in ipairs(dofile("levels/index.lua").parts) do
+	for _, id in ipairs(part.packs) do
+		packs[#packs + 1] = id
+	end
+end
 local sections = arg
 if #arg == 0 then
 	sections = { unpack(packs) }

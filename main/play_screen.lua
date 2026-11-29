@@ -20,6 +20,8 @@ local lessons = require "game.lessons"
 local controls = require "input.controls"
 local motion = require "view.motion"
 local memo = require "core.memo"
+local palette = require "view.palette"
+local theme = require "view.theme"
 
 local M = {}
 
@@ -29,6 +31,8 @@ local NONE = vmath.vector4()
 local TIP_DELAY = 0.45
 
 local PEEK_RATE = 14
+local RECEIVE_RATE = 16
+local RECEIVE_TINT = 0.22
 local CHAPTER_DELAY = 1.2
 
 local LIFT_DP = 70
@@ -67,7 +71,7 @@ function M.enter(pack, index, pool, factories, saved, session, rules, seen)
 		hand = hand_view.create(lvl, factories, slot.buffers),
 		rig = orbit.new(board_view.bounds(lvl)),
 		rules = rules, card_scene = card_scene.new(pool),
-		peek = false, peek_amount = 0, hud_inputs = {}, ui = {},
+		peek = false, peek_amount = 0, receive = 0, hud_inputs = {}, ui = {},
 		subtitle = ("%s  ·  %d / %d"):format(pack.title, index, #pack.levels),
 	}
 	local unseen = lessons.unseen(seen, lvl)
@@ -83,14 +87,24 @@ function M.exit(screen)
 	tray_view.destroy(screen.tray)
 	hand_view.destroy(screen.hand)
 	go.set(TRAY_BACKDROP, "rect", NONE)
+	go.set(TRAY_BACKDROP, "fill", theme.vec(theme.tray.color))
 	go.set(HAND_BACKDROP, "rect", NONE)
 	cameras.clear("tray")
 	models.publish("hud", nil)
 	models.publish("panel", nil)
 end
 
-function M.chapterComplete(screen, has_next)
-	screen.chapter_wait, screen.has_next_chapter = CHAPTER_DELAY, has_next
+-- news: { complete = pack title or nil, unlocked = { { pack, title } }, has_next }
+function M.chapterNews(screen, news)
+	screen.chapter_wait, screen.news = CHAPTER_DELAY, news
+end
+
+function M.shownPack(screen)
+	return screen.pack
+end
+
+function M.solveNow(screen)
+	play.solve(screen.session)
 end
 
 function M.board(screen)
@@ -320,9 +334,11 @@ function M.apply(screen, intent, dt)
 		screen.pointer = { x = intent.x, y = intent.y }
 		local _, dir = cameras.ray("board", intent.x, intent.y, screen.info.w, screen.info.h)
 		play.grab(s, intent.piece, intent.cell, dir)
+		play.aimTray(s, tray_view.contains(screen.tray, intent.y))
 	elseif kind == "drag" then
 		screen.pointer = { x = intent.x, y = intent.y }
 		play.dragTo(s, cameras.ray("board", intent.x, intent.y, screen.info.w, screen.info.h))
+		play.aimTray(s, tray_view.contains(screen.tray, intent.y))
 	elseif kind == "drop" and intent.cancelled then
 		screen.pointer = nil
 		play.cancel(s)
@@ -370,6 +386,22 @@ local function cueWalls(screen, evaluation)
 	end
 end
 
+-- The tray takes on the colour of a board piece held over it: letting go returns it there.
+local function presentReceive(screen, dt, prefs)
+	local s = screen.session
+	if play.returning(s) then
+		screen.receive_piece = s.level.pieces[s.drag.piece]
+	end
+	local goal = play.returning(s) and 1 or 0
+	if screen.receive == goal then
+		return
+	end
+	screen.receive = motion.ease(screen.receive, goal, motion.blend(RECEIVE_RATE, dt))
+	local base = theme.vec(theme.tray.color)
+	local tint = palette.pieceColor(screen.receive_piece, prefs.colors)
+	go.set(TRAY_BACKDROP, "fill", vmath.lerp(screen.receive * RECEIVE_TINT, base, tint))
+end
+
 function M.present(screen, dt, info)
 	local w, h = info.w, info.h
 	local s = screen.session
@@ -383,7 +415,7 @@ function M.present(screen, dt, info)
 		screen.solved = display.evaluation.solved
 		if screen.solved then
 			s.selected = nil
-			board_view.celebrate(screen.board)
+			board_view.celebrate(screen.board, display.poses)
 			audio.cue("solve")
 		end
 	end
@@ -420,6 +452,8 @@ function M.present(screen, dt, info)
 	board_view.step(screen.board, dt, screen.eye, math.max(orbit.xray(screen.rig), screen.peek_amount))
 	local ui = screen.ui
 	ui.selected, ui.hovered, ui.pointer, ui.held = s.selected, screen.hovered, screen.pointer, s.held
+	ui.drag_orient = s.drag and s.drag.orient
+	presentReceive(screen, dt, info.settings)
 	tray_view.present(screen.tray, display, ui, w, h, hud_layout.TRAY_INSET, screen.rotation)
 	tray_view.step(screen.tray, dt)
 	hand_view.configure(screen.hand, info.settings)

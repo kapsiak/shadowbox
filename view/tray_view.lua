@@ -85,7 +85,7 @@ function M.present(view, display, ui, w, h, inset, rotation)
 		held.x, held.y, held.size, held.held = ui.pointer.x, ui.pointer.y, slot * 1.2, true
 	end
 	for id, piece_view in pairs(view.pieces) do
-		piece_view.orient = ui.held[id] or orient.identity
+		piece_view.orient = (id == display.dragging and ui.drag_orient) or ui.held[id] or orient.identity
 		piece_view.goal_rotation = board_view.poseRotation(piece_view.orient)
 		piece_view.goal_fx = vmath.vector4(id == ui.selected and 1 or 0, 0, 0, id == ui.hovered and 1 or 0)
 		piece_view.emphasis = (id == ui.selected or id == ui.hovered) and 1 or 0

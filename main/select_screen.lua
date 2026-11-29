@@ -16,17 +16,21 @@ local WHEEL_STEP = 0.08
 local FRICTION = 3.5
 local FLING_MIN = 40
 local FLING_HOLD = 0.08
-local SLIDE_FROM = 0.35
+local REVEAL_RATE = 18
 local SLIDE_RATE = 14
 local TURN_AT = 0.12
 local KEY_STEPS = { orbit_left = -1, orbit_right = 1 }
 
-function M.enter(catalog, saved, boards, pool, last, atlas)
+-- Two pages: the chapter overview, and one chapter's levels. `chapter` is the chapter in focus:
+-- the page shown, or the tile the overview scrolls to (without one, the next level's chapter).
+-- Entering with a chapter opens its page.
+function M.enter(catalog, saved, boards, pool, chapter, atlas)
 	cameras.clear("board")
 	return {
-		module = M, catalog = catalog, saved = saved, boards = boards, last = last,
+		module = M, catalog = catalog, saved = saved, boards = boards,
+		page = chapter and "chapter" or "overview", chapter = chapter, turn_inputs = {},
 		thumbs = thumbs.new(pool, atlas), thumb_specs = {}, model = { thumb_scale = thumbs.SCALE }, frame = {}, button_inputs = {},
-		clock = 0, velocity = 0, drag_velocity = 0, moved_at = -math.huge, slide = 0,
+		clock = 0, velocity = 0, drag_velocity = 0, moved_at = -math.huge, slide = 0, reveal = 1,
 	}
 end
 
@@ -49,7 +53,7 @@ end
 
 local function thumbSpecs(screen, h)
 	local specs, distance = {}, {}
-	for _, node in ipairs(screen.view.nodes) do
+	for _, node in ipairs(screen.view.nodes or {}) do
 		if node.state ~= "locked" then
 			local level = screen.catalog.packs[node.pack].levels[node.index]
 			specs[#specs + 1] = { id = node.id, level = level, poses = thumbPoses(screen.boards[node.id], level, node.state) }
@@ -62,16 +66,23 @@ local function thumbSpecs(screen, h)
 	return specs
 end
 
+local function onChapter(screen)
+	return screen.page == "chapter"
+end
+
+function M.shownPack(screen)
+	return onChapter(screen) and screen.catalog.packs[screen.chapter] or nil
+end
+
 function M.layout(screen, info)
 	screen.info = info
-	screen.chapter = screen.chapter or select_layout.chapterOf(screen.catalog, screen.saved, screen.last, info.settings.open_all)
 	local prefs = info.settings
-	if memo.changed(screen.frame, info.geometry, prefs.reduced_motion, prefs.open_all, screen.chapter) then
-		local turned = screen.view_chapter ~= screen.chapter
-		screen.view_chapter = screen.chapter
-		screen.view = select_layout.compute(info, screen.catalog, screen.saved, screen.chapter)
+	if memo.changed(screen.frame, info.geometry, prefs.reduced_motion, prefs.open_all, screen.page, screen.chapter,
+		screen.saved.visited) then
+		screen.view = onChapter(screen) and select_layout.compute(info, screen.catalog, screen.saved, screen.chapter)
+			or select_layout.overview(info, screen.catalog, screen.saved, screen.chapter)
 		screen.model.layout = screen.view
-		if turned then
+		if memo.changed(screen.turn_inputs, screen.page, screen.chapter) then
 			screen.scroll, screen.goal_scroll, screen.velocity = screen.view.focus, screen.view.focus, 0
 		end
 		screen.goal_scroll = clamped(screen, screen.goal_scroll)
@@ -82,17 +93,17 @@ end
 
 local function buttons(screen)
 	local view, scroll = screen.view, screen.scroll
-	if not memo.changed(screen.button_inputs, view, scroll, screen.chapter) then
+	if not memo.changed(screen.button_inputs, view, scroll) then
 		return screen.buttons
 	end
 	local function key(id, k, dy, enabled)
 		return { id = id, x = k.x, y = k.y + dy, size = k.size, group = "corner", enabled = enabled }
 	end
-	screen.buttons = {
-		key("back", view.back, 0, true),
-		key("page_prev", view.arrows.prev, scroll, screen.chapter > 1),
-		key("page_next", view.arrows.next, scroll, screen.chapter < #screen.catalog.packs),
-	}
+	screen.buttons = { key("back", view.back, 0, true) }
+	if onChapter(screen) then
+		screen.buttons[2] = key("page_prev", view.arrows.prev, scroll, screen.chapter > 1)
+		screen.buttons[3] = key("page_next", view.arrows.next, scroll, screen.chapter < #screen.catalog.packs)
+	end
 	screen.hud = { buttons = screen.buttons, labels = {} }
 	return screen.buttons
 end
@@ -113,32 +124,27 @@ function M.button(screen, ev, intents)
 	end
 end
 
-local function markAt(screen, x, y)
-	for _, mark in ipairs(screen.view.marks) do
-		if math.abs(x - mark.x) <= mark.hit / 2 and math.abs(y - screen.scroll - mark.y) <= mark.hit / 2 then
-			return mark.chapter
-		end
-	end
-end
-
 local function onTap(screen, g, intents)
 	if screen.velocity ~= 0 then
 		intents[#intents + 1] = { kind = "grab" }
 		return
 	end
-	local chapter = markAt(screen, g.x, g.y)
-	if chapter then
-		intents[#intents + 1] = { kind = "chapter", to = chapter }
+	local x, y = g.x - screen.slide, g.y - screen.scroll
+	if not onChapter(screen) then
+		local chapter = hit.find(screen.view.tiles, x, y)
+		if chapter then
+			intents[#intents + 1] = { kind = "chapter", to = chapter }
+		end
 		return
 	end
-	local id = hit.find(screen.view.nodes, g.x - screen.slide, g.y - screen.scroll)
+	local id = hit.find(screen.view.nodes, x, y)
 	if id then
 		intents[#intents + 1] = { kind = "open", key = id }
 	end
 end
 
 local function onDragMove(screen, g, intents)
-	screen.drag_axis = screen.drag_axis or (math.abs(g.dx) > math.abs(g.dy) and "x" or "y")
+	screen.drag_axis = screen.drag_axis or (onChapter(screen) and math.abs(g.dx) > math.abs(g.dy) and "x" or "y")
 	if screen.drag_axis == "x" then
 		intents[#intents + 1] = { kind = "swipe", by = g.dx }
 	else
@@ -158,7 +164,7 @@ function M.gesture(screen, g, intents)
 		intents[#intents + 1] = { kind = "release" }
 	elseif g.kind == "key" and g.pressed and g.name == "menu" then
 		intents[#intents + 1] = { kind = "back" }
-	elseif g.kind == "key" and g.pressed and KEY_STEPS[g.name] then
+	elseif g.kind == "key" and g.pressed and KEY_STEPS[g.name] and onChapter(screen) then
 		intents[#intents + 1] = { kind = "chapter", by = KEY_STEPS[g.name] }
 	elseif g.kind == "wheel" then
 		intents[#intents + 1] = { kind = "wheel", by = -g.amount * screen.info.h * WHEEL_STEP }
@@ -174,20 +180,24 @@ local function openLevel(screen, key)
 	end
 end
 
-local function turnTo(screen, chapter)
-	if chapter == screen.chapter or not screen.catalog.packs[chapter] then
-		return false
+local function show(screen, page, chapter)
+	if page == screen.page and chapter == screen.chapter or not screen.catalog.packs[chapter] then
+		return
 	end
-	local dir = chapter > screen.chapter and 1 or -1
-	screen.chapter = chapter
-	screen.slide = screen.info.settings.reduced_motion and 0 or dir * screen.info.w * SLIDE_FROM
+	screen.page, screen.chapter, screen.slide = page, chapter, 0
+	screen.reveal = screen.info.settings.reduced_motion and 1 or 0
 	audio.cue("ui_tap")
-	return true
+end
+
+local function turnTo(screen, chapter)
+	show(screen, "chapter", chapter)
 end
 
 function M.apply(screen, intent, dt)
 	local kind = intent.kind
-	if kind == "back" then
+	if kind == "back" and onChapter(screen) then
+		show(screen, "overview", screen.chapter)
+	elseif kind == "back" then
 		return { to = "menu" }
 	elseif kind == "open" then
 		return openLevel(screen, intent.key)
@@ -238,6 +248,8 @@ function M.present(screen, dt, info)
 	if not screen.swiping then
 		screen.slide = motion.ease(screen.slide, 0, motion.blend(SLIDE_RATE, dt), 0.5)
 	end
+	screen.reveal = motion.ease(screen.reveal, 1, motion.blend(REVEAL_RATE, dt), 0.01)
+	screen.model.reveal = screen.reveal
 	thumbs.present(screen.thumbs, screen.thumb_specs, info.settings)
 	screen.model.thumbs = screen.thumbs.images
 	screen.model.scroll, screen.model.slide = screen.scroll, screen.slide

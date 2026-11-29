@@ -1,5 +1,7 @@
 local hot = require "core.hot"
 local orient = require "core.orient"
+local grid = require "core.grid"
+local shape = require "core.shape"
 local state = require "core.state"
 local memo = require "core.memo"
 local palette = require "view.palette"
@@ -161,23 +163,64 @@ function M.shake(view, id)
 	end
 end
 
-function M.celebrate(view)
+local function supporters(level, poses)
+	local occupied = grid.occupancy(level, poses)
+	local below = {}
+	for id, pose in pairs(poses) do
+		below[id] = {}
+		for _, c in ipairs(shape.cellsAt(level.pieces[id].shape, pose)) do
+			local under = c[2] > 0 and occupied[grid.index(level.size, { c[1], c[2] - 1, c[3] })]
+			if under and under ~= id then
+				below[id][under] = true
+			end
+		end
+	end
+	return below
+end
+
+local function carriers(below, id, delays, seen)
+	if seen[id] then
+		return delays
+	end
+	seen[id] = true
+	delays[#delays + 1] = (id - 1) * HOP_STAGGER
+	for under in pairs(below[id] or {}) do
+		carriers(below, under, delays, seen)
+	end
+	return delays
+end
+
+function M.celebrate(view, poses)
+	local below = not view.calm and supporters(view.level, poses)
 	for id, p in pairs(view.pieces) do
-		p.hop, p.rest = not view.calm and -(id - 1) * HOP_STAGGER or nil, nil
+		p.hop, p.rest = nil, nil
+		if below then
+			local delays = carriers(below, id, {}, {})
+			p.hop = { t = 0, delays = delays, finish = math.max(unpack(delays)) + HOP_TIME }
+		end
 	end
 	walls_view.celebrate(view.walls)
 end
 
+local function arc(t)
+	return t > 0 and t < HOP_TIME and HOP_HEIGHT * math.sin(math.pi * t / HOP_TIME) or 0
+end
+
 local function hopHeight(p, dt)
-	if not p.hop then
+	local hop = p.hop
+	if not hop then
 		return 0
 	end
-	p.hop = p.hop + dt
-	if p.hop >= HOP_TIME then
+	hop.t = hop.t + dt
+	if hop.t >= hop.finish then
 		p.hop = nil
 		return 0
 	end
-	return p.hop > 0 and HOP_HEIGHT * math.sin(math.pi * p.hop / HOP_TIME) or 0
+	local height = 0
+	for _, delay in ipairs(hop.delays) do
+		height = math.max(height, arc(hop.t - delay))
+	end
+	return height
 end
 
 local function quatDot(a, b)
@@ -220,7 +263,7 @@ local function stepPiece(view, p, dt, eye, xray, turn)
 	if p.rest == goal then
 		return
 	end
-	local target = goal.position + vmath.vector3(0, (p.lifted and LIFT or 0) + hopHeight(p, dt), 0)
+	local target = goal.position + vmath.vector3(0, p.lifted and LIFT or 0, 0)
 	if not p.shown then
 		msg.post(p.mesh, "enable")
 		p.shown = true
@@ -231,9 +274,12 @@ local function stepPiece(view, p, dt, eye, xray, turn)
 	p.rotation = vmath.slerp(motion.blend(TURN_RATE, dt), p.rotation, goal.rotation)
 	p.scale, p.scale_velocity = motion.spring(p.scale, p.scale_velocity, p.lifted and LIFT_SCALE or 1, dt, SPRING_OMEGA, zeta)
 	p.shake = math.max(0, p.shake - SHAKE_DECAY * dt)
+	local hop = hopHeight(p, dt)
 	if p.shake > 0 then
 		local right = vmath.normalize(vmath.cross(UP, eye) + NUDGE)
 		go.set_position(p.position + right * (math.sin(view.time * 48) * SHAKE_AMPLITUDE * p.shake), p.go)
+	elseif hop > 0 then
+		go.set_position(p.position + vmath.vector3(0, hop, 0), p.go)
 	else
 		go.set_position(p.position, p.go)
 	end

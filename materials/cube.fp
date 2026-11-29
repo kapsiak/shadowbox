@@ -5,6 +5,7 @@ in mediump vec3 var_normal;
 in mediump vec3 var_tangent;
 in mediump vec2 var_uv;
 in mediump vec4 var_edge;
+in mediump vec4 var_corner;
 in mediump float var_ao;
 in mediump vec3 var_key;
 in mediump vec3 var_up;
@@ -39,12 +40,28 @@ float patternMask(float id, vec2 uv)
     return abs(step(0.5, fract(uv.x * 2.0)) - step(0.5, fract(uv.y * 2.0)));
 }
 
-// Distance to the nearest face side whose flag (per side: u0, u1, v0, v1) is set.
-float flaggedDistance(vec4 flags)
+// Distance to each face corner (u0v0, u1v0, u1v1, u0v1).
+vec4 cornerDistances()
+{
+    vec2 a = var_uv;
+    vec2 b = 1.0 - var_uv;
+    return vec4(length(a), length(vec2(b.x, a.y)), length(b), length(vec2(a.x, b.y)));
+}
+
+// Distance to the nearest outer edge: a flagged side (u0, u1, v0, v1) or a flagged inner corner.
+float flaggedDistance(vec4 flags, vec4 corners)
 {
     vec4 d = vec4(var_uv.x, 1.0 - var_uv.x, var_uv.y, 1.0 - var_uv.y);
-    vec4 masked = mix(vec4(1.0), d, flags);
+    vec4 masked = min(mix(vec4(1.0), d, flags), mix(vec4(1.0), cornerDistances(), corners));
     return min(min(masked.x, masked.y), min(masked.z, masked.w));
+}
+
+// Tilt towards an inner corner, where two outer edges of the face meet around an empty cell.
+vec2 cornerTilt(vec2 point, float flag, float width)
+{
+    vec2 to = point - var_uv;
+    float d = length(to);
+    return to / max(d, 0.0001) * flag * smoothstep(0.0, 1.0, clamp(1.0 - d / width, 0.0, 1.0)) * 0.7071;
 }
 
 // The face normal turned over the piece's outer edges, as if the block were chamfered and
@@ -55,7 +72,9 @@ vec3 bevelled(vec3 n, float width)
     vec3 b = cross(n, t);
     vec4 d = vec4(var_uv.x, 1.0 - var_uv.x, var_uv.y, 1.0 - var_uv.y);
     vec4 x = var_edge * smoothstep(0.0, 1.0, clamp(1.0 - d / width, 0.0, 1.0)) * 0.7071;
-    vec2 tilt = vec2(x.y - x.x, x.w - x.z);
+    vec2 tilt = vec2(x.y - x.x, x.w - x.z)
+        + cornerTilt(vec2(0.0, 0.0), var_corner.x, width) + cornerTilt(vec2(1.0, 0.0), var_corner.y, width)
+        + cornerTilt(vec2(1.0, 1.0), var_corner.z, width) + cornerTilt(vec2(0.0, 1.0), var_corner.w, width);
     tilt *= min(1.0, 0.8165 / max(length(tilt), 0.001));
     return normalize(n * sqrt(1.0 - dot(tilt, tilt)) + t * tilt.x + b * tilt.y);
 }
@@ -64,7 +83,7 @@ void main()
 {
     vec3 v = normalize(-var_position);
     vec3 n = bevelled(normalize(var_normal), finish.x);
-    float outer = flaggedDistance(var_edge);
+    float outer = flaggedDistance(var_edge, var_corner);
     float rim = 1.0 - smoothstep(0.0, finish.x * 1.5, outer);
 
     float up = dot(n, var_up);

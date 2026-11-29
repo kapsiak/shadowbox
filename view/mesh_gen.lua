@@ -2,6 +2,8 @@
 --   texcoord0  face-local uv in [0, 1]
 --   tangent    the face's u direction (v is normal x tangent)
 --   edge       per side (u0, u1, v0, v1): 1 = convex outer edge, 0 = seam within the piece
+--   corner     per corner (u0v0, u1v0, u1v1, u0v1): 1 = both sides are seams but the diagonal
+--              cell is empty, so the edges beside it meet in an inner corner
 --   ao         per-corner ambient occlusion from the piece's own cubes, in [0, 1]
 local hot = require "core.hot"
 local M = {}
@@ -57,7 +59,7 @@ function M.piece(cells)
 		return present[key(c)] == true
 	end
 
-	local out = { position = {}, normal = {}, texcoord0 = {}, tangent = {}, edge = {}, ao = {} }
+	local out = { position = {}, normal = {}, texcoord0 = {}, tangent = {}, edge = {}, corner = {}, ao = {} }
 	for _, c in ipairs(cells) do
 		for _, f in ipairs(faces) do
 			if not has(offset(c, f.n, 1)) then
@@ -67,9 +69,11 @@ function M.piece(cells)
 					has(offset(c, f.v, -1)) and 0 or 1,
 					has(offset(c, f.v, 1)) and 0 or 1,
 				}
-				local verts = {}
+				local verts, corner = {}, {}
 				for i, uv in ipairs(corners) do
 					local su, sv = uv[1] * 2 - 1, uv[2] * 2 - 1
+					local inner = has(offset(c, f.u, su)) and has(offset(c, f.v, sv)) and not has(offset(c, f.u, su, f.v, sv))
+					corner[i] = inner and 1 or 0
 					verts[i] = {
 						pos = offset(c, f.n, 0.5, f.u, su * 0.5, f.v, sv * 0.5),
 						uv = uv,
@@ -87,6 +91,7 @@ function M.piece(cells)
 					push(out.texcoord0, v.uv[1], v.uv[2])
 					push(out.tangent, f.u[1], f.u[2], f.u[3])
 					push(out.edge, edge[1], edge[2], edge[3], edge[4])
+					push(out.corner, corner[1], corner[2], corner[3], corner[4])
 					push(out.ao, v.ao)
 				end
 			end

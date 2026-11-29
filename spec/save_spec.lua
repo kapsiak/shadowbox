@@ -43,6 +43,11 @@ describe("save data", function()
 		assert.equal(1, count)
 	end)
 
+	it("upgrades a version 2 save: chapters with a solved level count as visited", function()
+		local back = save_data.decode({ version = 2, progress = { solved = { ["p/a"] = true } } }, catalog)
+		assert.same({ p = true }, back.progress.visited)
+	end)
+
 	it("upgrades a version 1 save: the cards of solved levels count as seen", function()
 		local back = save_data.decode({ version = 1, progress = { solved = { ["p/a"] = true } } }, catalog)
 		assert.same({ controls = true, shadows = true }, back.progress.seen)

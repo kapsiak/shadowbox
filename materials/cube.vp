@@ -5,6 +5,7 @@ in mediump vec3 normal;
 in mediump vec2 texcoord0;
 in mediump vec3 tangent;
 in mediump vec4 edge;
+in mediump vec4 corner;
 in mediump float ao;
 
 out highp vec3 var_position;
@@ -12,6 +13,7 @@ out mediump vec3 var_normal;
 out mediump vec3 var_tangent;
 out mediump vec2 var_uv;
 out mediump vec4 var_edge;
+out mediump vec4 var_corner;
 out mediump float var_ao;
 out mediump vec3 var_key;
 out mediump vec3 var_up;
@@ -33,6 +35,7 @@ void main()
     var_uv = texcoord0;
     var_tangent = normalize((mtx_normal * vec4(tangent, 0.0)).xyz);
     var_edge = edge;
+    var_corner = corner;
     var_ao = ao;
     var_key = normalize((mtx_view * vec4(-key_dir.xyz, 0.0)).xyz);
     var_up = normalize((mtx_view * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

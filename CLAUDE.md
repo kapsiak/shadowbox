@@ -41,6 +41,8 @@ The title lives only in `game.project` (`[project] title`) and is read at runtim
   who required them; modules keeping state in locals (`view/resources`, `view/audio`,
   `ui/models`, `render/frame`) do not, and need a restart. Values applied once (a resting piece's
   look, a bound board) show a change only when next applied.
+- Debug keys (debug builds only, `main.script` `debugKey`): F9 solves the level being played (the
+  real solve flow: save, chapter cards), F10 forgets visited chapters ("New" tags return).
 - Automation Bridge (a debug-only dependency) on the engine port from the run response:
   `/automation-bridge/v2/screenshot`, `input/click|drag|key|wheel` (window pixels, origin top-left).
   Wait ~10 s after run before screenshots; the first frames are blank while data loads.
@@ -76,7 +78,8 @@ The title lives only in `game.project` (`[project] title`) and is read at runtim
   state it relies on (culling, depth, blending) rather than inheriting it.
 - `docs/mechanics.md`: agreed design for mechanics beyond silhouettes (not built yet).
 - `docs/art_direction.md`: the agreed look (geometric) and its clarity rules; check visual, sound and UI work against it.
-- `levels/`: `index.lua` lists packs; each pack has `pack.lua` and level files; `showcase.lua` is
+- `levels/`: `index.lua` lists parts (title, packs in play order, `after`: the packs that open the
+  part's first pack; later packs follow the one before); each pack has `pack.lua` and level files; `showcase.lua` is
   the menu sculpture; `rules/<id>.lua` are the rule cards (title, text, optional `touch` text,
   and a tiny level as the card's scene), one per id in `game/lessons`.
 - Rule cards: a level's unseen cards open as modal sheets on entry; the Rules list (main menu,
@@ -91,8 +94,8 @@ GUI scripts only draw what `ui/models` publishes; input decisions happen in `mai
 Never commit or modify git; the user does that.
 Budgets: check resource use against engine limits whenever content or UI grows. Known limits:
 font batches 128 (text nodes batch only when adjacent in draw order, so GUIs put text on their
-own layers, as `ui/select.gui` does), GUI `max_nodes` (select 512, about 300 used: one chapter
-plus a dot per pack; hud and panel 256), `max_count` 512
+own layers, as `ui/select.gui` does), GUI `max_nodes` (select 1024: a chapter page about 330
+plus 13 per overview tile, about 650 at 27 packs; hud and panel 256), `max_count` 512
 game objects, wall textures 8x8, runtime resources never freed (reuse through pools), the
 thumbnail target 2048x2048 RGBA plus depth (about 32 MB, no MSAA) holding up to 36 levels per
 chapter.
@@ -250,6 +253,13 @@ yaw with iso at 35), free screen-space rotation snapped on release (tumbled: scr
 the grid; a thumb circling the index also moves the midpoint, so twists rolled).
 Lessons: judge by feel on the device; reach numbers (`tools/reach.lua`) missed both problems the
 user hit (steep views, path dependence); change one thing per phone test.
+
+Thirteenth session (navigation): the level select opens on a chapter overview (tiles under part
+headings, solved count and bar, "New" until visited); a chapter page's back returns to it, and
+changing chapter fades in place. Unlocking branches by part (`levels/index.lua`): Light and
+Numbers open after Windows; a pack opens at half of each pack it follows. The solve that opens
+chapters shows a "New chapter" card (merged with "Chapter complete"); saves are version 3
+(`visited` chapters). Next: a second Glass pack, then mixed packs in a Mixed part.
 
 Next, in order:
 0. In the game: credits line breaks look wrong (ask the user what they see); the hint ghost's

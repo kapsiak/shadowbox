@@ -138,6 +138,15 @@ local function shownHint(s, poses)
 	return id and not inPlace(s.level, poses, id) and id or nil
 end
 
+function M.solve(s)
+	local poses = {}
+	for id, pose in pairs(s.level.solution) do
+		poses[id] = pose
+	end
+	history.push(s.history, { poses = poses })
+	s.selected, s.hint = nil, nil
+end
+
 function M.hint(s)
 	local current = M.current(s)
 	if s.drag or shownHint(s, current.poses) then
@@ -511,6 +520,18 @@ function M.spinning(s)
 	return mat3.mul(mat3.mul(sp.free, sp.base), mat3.transpose(orient.matrix(c.pose.orient))), at, moved
 end
 
+-- Over the tray the dragged piece leaves the board: a drop there puts it back in the tray.
+function M.aimTray(s, on)
+	if s.drag then
+		s.drag.returning = on or nil
+	end
+end
+
+function M.returning(s)
+	local d = s.drag
+	return d ~= nil and d.returning == true and d.from ~= nil
+end
+
 function M.cancel(s)
 	if s.drag then
 		s.selected, s.drag = s.drag.selected, nil
@@ -624,10 +645,10 @@ end
 -- same table until the state or the drag candidate changes (both are replaced, never mutated).
 function M.display(s)
 	local current, d = M.current(s), s.drag
-	local candidate, dragging = d and d.candidate, d and d.piece
+	local candidate, dragging, returning = d and d.candidate, d and d.piece, d and d.returning
 	local cached = s.shown
 	if cached and cached.state == current and cached.candidate == candidate and cached.dragging == dragging
-		and cached.hint == s.hint then
+		and cached.returning == returning and cached.hint == s.hint then
 		return cached.display
 	end
 	local poses = {}
@@ -635,7 +656,9 @@ function M.display(s)
 		poses[id] = pose
 	end
 	local invalid
-	if candidate then
+	if returning then
+		poses[dragging] = nil
+	elseif candidate then
 		poses[dragging] = candidate.pose
 		invalid = not candidate.ok and dragging or nil
 	end
@@ -647,7 +670,7 @@ function M.display(s)
 	}
 	local hinted = shownHint(s, poses)
 	display.hint = hinted and { piece = hinted, pose = s.level.solution[hinted] }
-	s.shown = { state = current, candidate = candidate, dragging = dragging, hint = s.hint, display = display }
+	s.shown = { state = current, candidate = candidate, dragging = dragging, returning = returning, hint = s.hint, display = display }
 	return display
 end
 

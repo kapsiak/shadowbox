@@ -1,3 +1,14 @@
 return {
-	packs = { "basics", "windows", "transport", "towers", "overhead", "glass", "counting", "parity", "ledger" },
+	parts = {
+		{
+			title = "Shadows",
+			packs = { "basics", "windows", "transport", "towers", "overhead" },
+		},
+		{ title = "Light", after = { "windows" }, packs = { "glass" } },
+		{
+			title = "Numbers",
+			after = { "windows" },
+			packs = { "counting", "parity", "ledger" },
+		},
+	},
 }

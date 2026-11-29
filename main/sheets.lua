@@ -33,7 +33,7 @@ local builders = {
 		return content.mainMenu(info.title, info.version, info.can_continue, next(info.seen) ~= nil, info.can_quit,
 			info.solved, info.total)
 	end,
-	chapter = function(_, screen) return content.chapterComplete(screen.pack.title, screen.has_next_chapter) end,
+	chapter = function(_, screen) return content.chapterNews(screen.news) end,
 	credits = function(info) return content.credits(info.title) end,
 	rule = function(info, screen) return content.rule(screen.rules[screen.cards[1]], #screen.cards > 1, not info.has_keyboard) end,
 	rules = function(info, screen) return content.rules(screen.rules, info.seen) end,
@@ -124,7 +124,10 @@ function M.apply(screen, intent)
 	end
 	local id = intent.id
 	local card = id:match("^rule:(.+)")
-	if card then
+	local chapter = id:match("^chapter:(%d+)")
+	if chapter then
+		return { to = "select", chapter = tonumber(chapter) }
+	elseif card then
 		M.showCards(screen, { card })
 	elseif id == "rule_next" then
 		local seen = table.remove(screen.cards, 1)

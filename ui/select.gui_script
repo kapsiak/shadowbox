@@ -156,8 +156,58 @@ local function newDot()
 	return box("dot")
 end
 
-local function newMark()
-	return box("dot", false, head)
+local EMPTY = {}
+
+local function newTile()
+	return {
+		shadow = box("key", true), card = box("key", true), rule = box("dot"), track = box("key", true),
+		fill = box("key", true), lock = box("lock"), check = box("check"), title = text("title"), detail = text("body"),
+		tag = box("key", true), tag_text = text("body"),
+	}
+end
+
+local function drawTile(t, spec, alpha)
+	local a = alpha * (spec.enabled and 1 or 0.55)
+	local accent = accentOf(spec.accent)
+	place(t.shadow, spec.x, spec.y - 4, spec.w + 6, spec.h + 8, spec.current and withAlpha(accent, alpha) or withAlpha(SHADOW, a))
+	place(t.card, spec.x, spec.y, spec.w, spec.h, withAlpha(PAGE, a))
+	local title = spec.title
+	local size = math.min(title.size, title.size * title.max_w / math.max(textWidth("title", spec.text, title.size), 1))
+	setText(t.title, "title", spec.text, title.x, title.y, size, withAlpha(INK, a), gui.PIVOT_W)
+	local rule, count, bar = spec.rule, spec.count, spec.bar
+	place(t.rule, rule.x, rule.y, rule.w, rule.h, withAlpha(accent, a))
+	setText(t.detail, "body", spec.detail, count.x, count.y, count.size, withAlpha(SOFT_INK, a), gui.PIVOT_W)
+	draw.placeBar(t.track, bar.left + bar.w / 2, bar.y, bar.w, bar.h, withAlpha(LOCKED, a))
+	local fill_w = math.max(bar.w * spec.share, bar.h)
+	gui.set_enabled(t.fill, spec.share > 0)
+	if spec.share > 0 then
+		draw.placeBar(t.fill, bar.left + fill_w / 2, bar.y, fill_w, bar.h, withAlpha(accent, a))
+	end
+	local icon, tag = spec.icon, spec.tag
+	gui.set_enabled(t.lock, not spec.enabled)
+	gui.set_enabled(t.check, spec.done)
+	gui.set_enabled(t.tag, spec.new)
+	gui.set_enabled(t.tag_text, spec.new)
+	if not spec.enabled then
+		place(t.lock, icon.x, icon.y, icon.size, icon.size, withAlpha(SOFT_INK, alpha * 0.7))
+	elseif spec.done then
+		place(t.check, icon.x, icon.y, icon.size, icon.size, withAlpha(SOLVED, alpha))
+	end
+	if spec.new then
+		draw.placeBar(t.tag, tag.x, tag.y, tag.w, tag.h, withAlpha(accent, alpha))
+		setText(t.tag_text, "body", "New", tag.x, tag.y, tag.size, withAlpha(PAGE, alpha))
+	end
+end
+
+local function newHeading()
+	return { label = text("title"), rule = box("key", true) }
+end
+
+local function drawHeading(h, spec, alpha)
+	setText(h.label, "title", spec.text, spec.x, spec.y, spec.size, withAlpha(INK, alpha), gui.PIVOT_W)
+	local start = spec.x + textWidth("title", spec.text, spec.size) + spec.size * 0.6
+	local thick = math.max(2, spec.size * 0.08)
+	draw.placeBar(h.rule, (start + spec.x + spec.w) / 2, spec.y, spec.x + spec.w - start, thick, withAlpha(SOFT_INK, alpha * 0.35))
 end
 
 local function drawPage(p, spec, alpha)
@@ -165,29 +215,40 @@ local function drawPage(p, spec, alpha)
 	place(p.sheet, spec.x, spec.y, spec.w, spec.h, withAlpha(PAGE, alpha))
 end
 
-local function drawMark(node, spec, alpha)
-	local size = spec.size * (spec.current and 1.5 or 1)
-	local color = spec.enabled and accentOf(spec.accent) or LOCKED
-	place(node, spec.x, spec.y, size, size, withAlpha(color, alpha * (spec.current and 1 or 0.6)))
+local function enableAll(nodes, enabled)
+	for _, node in pairs(nodes) do
+		if type(node) == "table" then
+			enableAll(node, enabled)
+		else
+			gui.set_enabled(node, enabled)
+		end
+	end
 end
 
-local function drawLayout(self, layout, alpha)
-	gui.set_screen_position(root, vmath.vector3())
-	gui.set_screen_position(head, vmath.vector3())
-	local title = layout.title
-	setText(self.title, "title", title.text, title.x, title.y, title.size, withAlpha(INK, alpha))
-	local marks = pooled(self.marks, #layout.marks, newMark)
-	for i, spec in ipairs(layout.marks) do
-		drawMark(marks[i], spec, alpha)
+local function drawOverview(self, layout, alpha)
+	local view = self.views.overview
+	local headings = pooled(view.headings, #layout.parts, newHeading)
+	for i, spec in ipairs(layout.parts) do
+		drawHeading(headings[i], spec, alpha)
 	end
-	drawPage(self.page, layout.page, alpha)
-	drawBanner(self.banner, layout.banner, alpha)
-	local dots = pooled(self.dots, #layout.trail, newDot)
+	local tiles = pooled(view.tiles, #layout.tiles, newTile)
+	for i, spec in ipairs(layout.tiles) do
+		drawTile(tiles[i], spec, alpha)
+	end
+end
+
+local function drawChapter(self, layout, alpha)
+	local view = self.views.chapter
+	enableAll(view.fixed, true)
+	local part = layout.part
+	setText(view.fixed.part, "body", part.text, part.x, part.y, part.size, withAlpha(SOFT_INK, alpha))
+	drawPage(view.fixed.page, layout.page, alpha)
+	drawBanner(view.fixed.banner, layout.banner, alpha)
+	local dots = pooled(view.dots, #layout.trail, newDot)
 	for i, dot in ipairs(layout.trail) do
 		place(dots[i], dot.x, dot.y, dot.size, dot.size, withAlpha(accentOf(dot.accent), alpha * (dot.lit and 1 or 0.35)))
 	end
-	local nodes = pooled(self.nodes, #layout.nodes, newNode)
-	self.current = nil
+	local nodes = pooled(view.nodes, #layout.nodes, newNode)
 	for i, spec in ipairs(layout.nodes) do
 		drawNode(nodes[i], spec, alpha)
 		gui.set_enabled(nodes[i].image, false)
@@ -197,8 +258,24 @@ local function drawLayout(self, layout, alpha)
 			self.current = { halo = nodes[i].halo, spec = spec }
 		end
 	end
+end
+
+local drawers = { overview = drawOverview, chapter = drawChapter }
+
+local function drawLayout(self, layout, alpha, title_alpha)
+	gui.set_screen_position(root, vmath.vector3())
+	gui.set_screen_position(head, vmath.vector3())
+	local title = layout.title
+	setText(self.title, "title", title.text, title.x, title.y, title.size, withAlpha(INK, title_alpha))
 	self.drawn, self.drawn_alpha = layout, alpha
 	self.drawn_slide, self.drawn_scroll = nil, nil
+	self.current = nil
+	for kind, view in pairs(self.views) do
+		if kind ~= layout.kind then
+			enableAll(view, false)
+		end
+	end
+	drawers[layout.kind](self, layout, alpha)
 end
 
 function init(self)
@@ -206,11 +283,20 @@ function init(self)
 	head = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
 	gui.set_visible(root, false)
 	gui.set_visible(head, false)
-	self.nodes, self.dots, self.marks, self.shown, self.time = {}, {}, {}, 0, 0
-	self.images = {}
-	self.page = { shadow = box("key", true), sheet = box("key", true) }
+	self.shown, self.time, self.images = 0, 0, {}
 	self.title = text("title", head)
-	self.banner = { rule = box("dot"), title = text("title"), detail = text("body"), intro = text("body") }
+	-- Each view's nodes, hidden together while the other view is shown.
+	self.views = {
+		overview = { headings = {}, tiles = {} },
+		chapter = {
+			fixed = {
+				page = { shadow = box("key", true), sheet = box("key", true) },
+				banner = { rule = box("dot"), title = text("title"), detail = text("body"), intro = text("body") },
+				part = text("body", head),
+			},
+			dots = {}, nodes = {},
+		},
+	}
 end
 
 function update(self, dt)
@@ -224,9 +310,9 @@ function update(self, dt)
 	if not self.last or not shown then
 		return
 	end
-	local layout, alpha = self.last.layout, self.shown
+	local layout, alpha = self.last.layout, self.shown * self.last.reveal
 	if layout ~= self.drawn or math.abs(alpha - self.drawn_alpha) > 1e-3 then
-		drawLayout(self, layout, alpha)
+		drawLayout(self, layout, alpha, self.shown)
 	end
 	if self.last.slide ~= self.drawn_slide or self.last.scroll ~= self.drawn_scroll then
 		self.drawn_slide, self.drawn_scroll = self.last.slide, self.last.scroll
@@ -234,9 +320,9 @@ function update(self, dt)
 		gui.set_screen_position(head, vmath.vector3(0, self.last.scroll, 0))
 	end
 	local k = motion.blend(IMAGE_RATE, dt)
-	for i, spec in ipairs(layout.nodes) do
+	for i, spec in ipairs(layout.nodes or EMPTY) do
 		if spec.state ~= "locked" then
-			drawImage(self, self.nodes[i].image, self.images[i], spec, self.last.thumbs, alpha, k, layout.calm)
+			drawImage(self, self.views.chapter.nodes[i].image, self.images[i], spec, self.last.thumbs, alpha, k, layout.calm)
 		end
 	end
 	if self.current then

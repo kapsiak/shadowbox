@@ -2,7 +2,7 @@
 --   layout   the active screen lays out its interface for this frame
 --   gather   raw input -> on-screen controls or gestures -> intents (skipped during a fade)
 --   apply    intents -> the active screen, which may return a request for the app
---   record   boards and solved levels are recorded; autosave
+--   record   boards, solved levels and visited chapters are recorded; autosave
 --   fade     a pending screen change fades out, switches, and fades back in
 --   present  the active screen shows its state; views ease toward it
 --   sound    sound cues recorded this frame are played
@@ -10,8 +10,9 @@
 -- A screen is a table with a `module` implementing:
 --   layout(screen, info), hit(screen, x, y) -> control id, button(screen, control_event, intents),
 --   gesture(screen, g, intents), apply(screen, intent, dt) -> request or nil,
---   present(screen, dt, info), exit(screen)
--- Requests: { to = "menu" | "select" | "continue" | "next" | "play", pack, index },
+--   present(screen, dt, info), exit(screen); optionally shownPack(screen) -> the pack on screen
+--   (recorded as visited)
+-- Requests: { to = "menu" | "select" | "continue" | "next" | "play", pack, index, chapter },
 --           { setting = key, value = v }, { reset_progress = true }, { seen = card id }, { quit = true }
 local catalog_loader = require "main.catalog"
 local storage = require "main.storage"
@@ -160,10 +161,11 @@ local function changeScreen(self, request)
 		if p then
 			openLevel(self, p, l)
 		else
-			switchTo(self, select_screen.enter(self.catalog, self.saved, self.boards, self.pool, self.last, self.thumb_atlas))
+			switchTo(self, select_screen.enter(self.catalog, self.saved, self.boards, self.pool, nil, self.thumb_atlas))
 		end
 	elseif to == "select" then
-		switchTo(self, select_screen.enter(self.catalog, self.saved, self.boards, self.pool, self.last, self.thumb_atlas))
+		local chapter = request.chapter or self.screen.module == play_screen and self.last and self.last.pack or nil
+		switchTo(self, select_screen.enter(self.catalog, self.saved, self.boards, self.pool, chapter, self.thumb_atlas))
 	end
 end
 
@@ -206,6 +208,23 @@ local function handle(self, request)
 end
 
 local none = {}
+local is_debug = sys.get_engine_info().is_debug
+
+-- Debug builds only: F9 solves the level being played, F10 forgets visited chapters.
+local function debugKey(self, g)
+	if not is_debug or g.kind ~= "key" or not g.pressed then
+		return false
+	end
+	if g.key == "f9" and self.screen.module == play_screen then
+		play_screen.solveNow(self.screen)
+	elseif g.key == "f10" then
+		progress.forgetVisited(self.saved)
+		markDirty(self)
+	else
+		return false
+	end
+	return true
+end
 
 local function gather(self, info)
 	if #self.raw_input == 0 then
@@ -228,15 +247,36 @@ local function gather(self, info)
 			module.button(screen, ev, intents)
 		end
 		for _, g in ipairs(passed and gestures.feed(self.gestures, passed) or {}) do
-			module.gesture(screen, g, intents)
+			if not debugKey(self, g) then
+				module.gesture(screen, g, intents)
+			end
 		end
 	end
 	self.raw_input = {}
 	return intents
 end
 
+-- What a solve of the level on screen announces: chapters it opens, the chapter it completes.
+local function chapterNews(self, screen)
+	local unlocked = {}
+	for _, p in ipairs(self.settings.open_all and {} or progress.opensWith(self.saved, self.catalog, screen.key)) do
+		unlocked[#unlocked + 1] = { pack = p, title = self.catalog.packs[p].title }
+	end
+	local complete = progress.solvedCount(self.saved, screen.pack) == #screen.pack.keys
+	if not complete and #unlocked == 0 then
+		return nil
+	end
+	local has_next = progress.next(self.saved, self.catalog, self.last.pack, self.last.index, self.settings.open_all) ~= nil
+	return { complete = complete and screen.pack.title or nil, unlocked = unlocked, has_next = has_next }
+end
+
 local function record(self)
 	local screen = self.screen
+	local visited = screen.module.shownPack and screen.module.shownPack(screen)
+	if visited and not self.saved.visited[visited.id] then
+		progress.markVisited(self.saved, visited.id)
+		markDirty(self)
+	end
 	if screen.module == play_screen then
 		local board = play_screen.board(screen)
 		if self.boards[screen.key] ~= board then
@@ -247,8 +287,9 @@ local function record(self)
 			progress.markSolved(self.saved, screen.key)
 			countSolved(self)
 			save(self)
-			if progress.solvedCount(self.saved, screen.pack) == #screen.pack.keys then
-				play_screen.chapterComplete(screen, self.catalog.packs[self.last.pack + 1] ~= nil)
+			local news = chapterNews(self, screen)
+			if news then
+				play_screen.chapterNews(screen, news)
 			end
 		end
 	end

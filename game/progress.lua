@@ -1,3 +1,5 @@
+-- Pure Lua. `open_all` (a setting) opens every pack for play; what play itself has opened
+-- (`isNew`, `opensWith`) ignores it.
 local hot = require "core.hot"
 local M = {}
 
@@ -15,11 +17,28 @@ end
 
 function M.new(data)
 	data = data or {}
-	return { solved = trueSet(data.solved), seen = trueSet(data.seen) }
+	return { solved = trueSet(data.solved), seen = trueSet(data.seen), visited = trueSet(data.visited) }
 end
 
 function M.data(progress)
-	return { solved = progress.solved, seen = progress.seen }
+	return { solved = progress.solved, seen = progress.seen, visited = progress.visited }
+end
+
+-- Replaced rather than changed, like `seen`.
+function M.markVisited(progress, pack_id)
+	local visited = { [pack_id] = true }
+	for id in pairs(progress.visited) do
+		visited[id] = true
+	end
+	progress.visited = visited
+end
+
+function M.forgetVisited(progress)
+	progress.visited = {}
+end
+
+function M.isNew(progress, catalog, pack_index)
+	return not progress.visited[catalog.packs[pack_index].id] and M.isPackOpen(progress, catalog, pack_index)
 end
 
 -- `seen` is replaced rather than changed, so a change shows as a new table.
@@ -55,12 +74,35 @@ function M.totals(progress, catalog)
 	return solved, total
 end
 
-function M.isPackOpen(progress, catalog, pack_index, open_all)
-	if open_all or pack_index == 1 then
-		return true
+-- Whether the pack's prerequisites are met, counting `key` as solved or not as `solved` says.
+local function ready(progress, catalog, pack_index, key, solved)
+	for _, need in ipairs(catalog.packs[pack_index].requires) do
+		local before, n = catalog.packs[need], 0
+		for _, k in ipairs(before.keys) do
+			if k == key and solved or k ~= key and progress.solved[k] then
+				n = n + 1
+			end
+		end
+		if n < math.ceil(#before.keys * PACK_THRESHOLD) then
+			return false
+		end
 	end
-	local previous = catalog.packs[pack_index - 1]
-	return M.solvedCount(progress, previous) >= math.ceil(#previous.keys * PACK_THRESHOLD)
+	return true
+end
+
+function M.isPackOpen(progress, catalog, pack_index, open_all)
+	return open_all or ready(progress, catalog, pack_index)
+end
+
+-- The packs that solving `key` opens; the same before and after the solve is recorded.
+function M.opensWith(progress, catalog, key)
+	local opens = {}
+	for p in ipairs(catalog.packs) do
+		if not ready(progress, catalog, p, key, false) and ready(progress, catalog, p, key, true) then
+			opens[#opens + 1] = p
+		end
+	end
+	return opens
 end
 
 function M.isOpen(progress, catalog, pack_index, level_index, open_all)
