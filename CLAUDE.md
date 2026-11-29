@@ -23,6 +23,8 @@ The title lives only in `game.project` (`[project] title`) and is read at runtim
   A sculpture whose `pieces` colours its letters is cut inside those regions; `-f` cuts freely
   and each piece takes the region colour most of its cubes have (touching opaque pieces always
   differ; touching glass may share). A region may be glass (`G = { glass = "cyan" }`).
+  `-x` keeps only cuts where every mechanic matters (`luajit tools/matters.lua <levels>` checks
+  levels), `-p 3-4` bounds the piece count.
   Sculptures live in `tools/sculptures/<pack>/` (everything under `levels/` is bundled).
 - Input bindings: `luajit tools/make_bindings.lua` writes every bindable key in `input/controls`
   into `input/game.input_binding` (rerun after changing the key list).
@@ -269,6 +271,15 @@ touching glass pieces may share a colour so subjects read (edge banding may be n
 them apart). Cathedral (20, accent sky): abstract 3-deep boards, 21-33 cubes, 5-7 pieces, two
 slate (one in Arcade), carved with `-g cyan,yellow,magenta -q 2 -m 4`; one colour per piece made
 cuts trivial, the second slate made them search. All 40 unique. Next: mixed packs in a Mixed part.
+
+Fifteenth session (content, paused): a Mixed part (after Glass and Counting) with Assay (20,
+accent lilac, awaits play-test): glass on the front, count on the side, 2-6 pieces, slate opaque.
+`tools/matters.lua` checks every mechanic matters (each operator turned to light, glass made
+opaque, must each allow more solutions); `carve -x` keeps only such cuts, `-p a-b` bounds pieces.
+Planned next: Balance (count + parity) and a capstone (glass + count + parity, three walls).
+Count + parity barely carved: count + light is already unique, so parity cannot tighten it; the
+untried idea is boards whose parity wall's silhouette is solid. Sculptures in
+`tools/sculptures/balance/` are drafts.
 
 Next, in order:
 0. In the game: credits line breaks look wrong (ask the user what they see); the hint ghost's

@@ -10,5 +10,6 @@ return {
 			after = { "windows" },
 			packs = { "counting", "parity", "ledger" },
 		},
+		{ title = "Mixed", after = { "glass", "counting" }, packs = { "assay" } },
 	},
 }

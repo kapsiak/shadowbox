@@ -303,6 +303,10 @@ while i <= #arg do
 		opts.min, opts.max = tonumber(opts.min), tonumber(opts.max)
 	elseif a == "-f" then
 		opts.free = true
+	elseif a == "-p" then
+		i = i + 1
+		local lo, hi = arg[i]:match("(%d+)-(%d+)")
+		opts.pieces = { tonumber(lo), tonumber(hi) }
 	elseif a == "-x" then
 		opts.matters = true
 	elseif a == "-g" then
@@ -327,7 +331,7 @@ local def, cells, at, size, region = readSculpture(path)
 local results, seen = {}, {}
 for _ = 1, opts.tries do
 	local owner, count = cut(cells, at, opts.free and {} or region, opts.min, opts.max)
-	if owner then
+	if owner and (not opts.pieces or (count >= opts.pieces[1] and count <= opts.pieces[2])) then
 		local lvl_def = toLevel(def, cells, at, size, region, owner, count, opts.glass, opts.opaque)
 		local text = format(lvl_def)
 		local lvl = level.parse(lvl_def)
