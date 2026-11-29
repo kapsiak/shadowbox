@@ -103,7 +103,7 @@ function M.credits(title)
 		title = "Credits",
 		modal = true,
 		text = title
-			.. " by Charlie Kapsiak\n\n"
+			.. " by MaybeEuclidean\n\n"
 			.. "Made with Defold\nCopyright 2020 The Defold Foundation\n\n"
 			.. "Set in Outfit by The Outfit Project Authors",
 		items = {
