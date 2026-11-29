@@ -329,9 +329,11 @@ function init(self)
 	go.set("/background#mesh", "glow", theme.vec(theme.background.glow))
 	go.set("/background#mesh", "lattice", theme.vec(theme.background.lattice))
 	local tray = theme.tray
-	go.set("/tray_backdrop#mesh", "fill", theme.vec(tray.color))
-	go.set("/tray_backdrop#mesh", "lip", theme.vec(tray.lip))
-	go.set("/tray_backdrop#mesh", "corner", vmath.vector4(tray.chamfer, 0, 0, 0))
+	for _, backdrop in ipairs({ "/tray_backdrop#mesh", "/hand_backdrop#mesh" }) do
+		go.set(backdrop, "fill", theme.vec(tray.color))
+		go.set(backdrop, "lip", theme.vec(tray.lip))
+		go.set(backdrop, "corner", vmath.vector4(tray.chamfer, 0, 0, 0))
+	end
 	switchTo(self, menu_screen.enter(self.showcase, self.pool, self.rules))
 	audio.startMusic()
 	local info = screenInfo(self)

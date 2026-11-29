@@ -75,6 +75,14 @@ embedded_instances {
   ""
 }
 embedded_instances {
+  id: "hand_backdrop"
+  data: "components {\n"
+  "  id: \"mesh\"\n"
+  "  component: \"/view/backdrop.mesh\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
   id: "select"
   data: "components {\n"
   "  id: \"select\"\n"

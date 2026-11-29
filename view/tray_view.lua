@@ -23,19 +23,24 @@ local function boxOf(cells)
 	return center, vmath.length(diagonal)
 end
 
+-- A piece drawn by the tray camera, hidden until shown.
+function M.spawn(piece, factories, buffers)
+	local object = factory.create(palette.isGlass(piece) and factories.glass_tray_piece or factories.tray_piece)
+	local mesh = msg.url(nil, object, "mesh")
+	go.set(mesh, "vertices", buffers[piece.id])
+	piece_look.applyLight(mesh)
+	msg.post(mesh, "disable")
+	local center, extent = boxOf(piece.shape.forms[orient.identity])
+	return { go = msg.url(nil, object, nil), mesh = mesh, center = center, extent = extent, shown = false,
+		fx = vmath.vector4(), goal_fx = vmath.vector4(), emphasis = 0 }
+end
+
 function M.create(level, factories, buffers)
 	local view = { level = level, pieces = {}, slots = {}, height = 0, extent = 1, count = #level.pieces, inputs = {}, lens = {} }
 	for _, piece in ipairs(level.pieces) do
-		local object = factory.create(palette.isGlass(piece) and factories.glass_tray_piece or factories.tray_piece)
-		local id = msg.url(nil, object, nil)
-		local mesh = msg.url(nil, object, "mesh")
-		go.set(mesh, "vertices", buffers[piece.id])
-		piece_look.applyLight(mesh)
-		msg.post(mesh, "disable")
-		local center, extent = boxOf(piece.shape.forms[orient.identity])
-		view.pieces[piece.id] = { go = id, mesh = mesh, center = center, shown = false,
-			fx = vmath.vector4(), goal_fx = vmath.vector4(), emphasis = 0 }
-		view.extent = math.max(view.extent, extent)
+		local piece_view = M.spawn(piece, factories, buffers)
+		view.pieces[piece.id] = piece_view
+		view.extent = math.max(view.extent, piece_view.extent)
 	end
 	return view
 end
@@ -112,7 +117,16 @@ local function slotToWorld(view, x, y, tan_half)
 	return CAMERA_POSITION + vmath.rotate(view.rotation, local_point)
 end
 
-local function sameRotation(a, b)
+-- Draws a tray-camera object at screen point (x, y), `size` pixels across a box of diagonal `extent`.
+function M.place(view, object, x, y, size, rotation, center, extent)
+	local tan_half = math.tan(CAMERA_FOV / 2)
+	local scale = size * 2 * DEPTH * tan_half / view.screen_height * SLOT_FILL / extent
+	go.set_position(slotToWorld(view, x, y, tan_half) - vmath.rotate(rotation, center) * scale, object)
+	go.set_rotation(rotation, object)
+	go.set_scale(scale, object)
+end
+
+function M.sameRotation(a, b)
 	return 1 - math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) < 1e-6
 end
 
@@ -126,8 +140,6 @@ function M.step(view, dt)
 	end
 	local moving = false
 	local k = motion.blend(EASE_RATE, dt)
-	local tan_half = math.tan(CAMERA_FOV / 2)
-	local world_per_px = 2 * DEPTH * tan_half / view.screen_height
 	for id, piece_view in pairs(view.pieces) do
 		local slot = view.slots[id]
 		local should_show = slot ~= nil
@@ -140,7 +152,7 @@ function M.step(view, dt)
 			local goal = vmath.vector3(slot.x, slot.y, math.min(slot.size, view.height) * (1 + 0.1 * piece_view.emphasis))
 			local goal_rotation = piece_view.goal_rotation
 			if piece_view.screen and near(piece_view.screen, goal, 0.05) and near(piece_view.fx, piece_view.goal_fx, 1e-3)
-				and sameRotation(piece_view.rotation, goal_rotation) then
+				and M.sameRotation(piece_view.rotation, goal_rotation) then
 				piece_view.screen, piece_view.rotation, piece_view.fx = goal, goal_rotation, piece_view.goal_fx
 			else
 				moving = true
@@ -148,12 +160,8 @@ function M.step(view, dt)
 				piece_view.rotation = piece_view.rotation and vmath.slerp(k, piece_view.rotation, goal_rotation) or goal_rotation
 				piece_view.fx = vmath.lerp(k, piece_view.fx, piece_view.goal_fx)
 			end
-			local sx, sy, size = piece_view.screen.x, piece_view.screen.y, piece_view.screen.z
-			local scale = size * world_per_px * SLOT_FILL / view.extent
-			local position = slotToWorld(view, sx, sy, tan_half) - vmath.rotate(piece_view.rotation, piece_view.center) * scale
-			go.set_position(position, piece_view.go)
-			go.set_rotation(piece_view.rotation, piece_view.go)
-			go.set_scale(scale, piece_view.go)
+			local at = piece_view.screen
+			M.place(view, piece_view.go, at.x, at.y, at.z, piece_view.rotation, piece_view.center, view.extent)
 			go.set(piece_view.mesh, "fx", piece_view.fx)
 		end
 	end

@@ -11,6 +11,7 @@ M.defaults = {
 	open_all = false,
 	reduced_motion = false,
 	turn_ghost = true,
+	piece_buttons = false,
 	patterns = false,
 	high_contrast = false,
 	colors = "default",

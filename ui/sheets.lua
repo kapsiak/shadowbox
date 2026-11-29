@@ -146,6 +146,7 @@ local tab_items = {
 			toggle("invert", "Invert camera", prefs),
 			toggle("left_handed", "Left-handed", prefs),
 			toggle("turn_ghost", "Show turn result", prefs),
+			toggle("piece_buttons", "Piece buttons", prefs),
 			toggle("open_all", "Open all levels", prefs),
 			{ id = "reset_progress", kind = "button", label = "Reset progress", danger = true },
 		}

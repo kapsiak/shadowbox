@@ -15,8 +15,8 @@ def canvas():
     return img, ImageDraw.Draw(img)
 
 
-def save(img, name):
-    img.resize((SIZE, SIZE), Image.LANCZOS).save(OUT / f"{name}.png")
+def save(img, name, size=SIZE):
+    img.resize((size, size), Image.LANCZOS).save(OUT / f"{name}.png")
 
 
 def s(v):
@@ -301,6 +301,27 @@ def peek():
     save(img, "peek")
 
 
+def trackball():
+    """A faint ring around the held piece with a two-way arrow at each compass point: drag across
+    to turn about the vertical, up or down to tip. Drawn large, it spans the hand panel."""
+    img, d = canvas()
+    c, r, ring, span, head = 48, 42, 1.6, 16, 10
+
+    def at(degrees):
+        return c + r * math.cos(math.radians(degrees)), c + r * math.sin(math.radians(degrees))
+
+    d.ellipse((s(c - r - ring), s(c - r - ring), s(c + r + ring), s(c + r + ring)), outline=(255, 255, 255, 110),
+              width=round(s(2 * ring)))
+    shaft = span - math.degrees(head * 0.6 / r)
+    for middle in (0, 90, 180, 270):
+        line(d, [at(middle - shaft + 2 * shaft * i / 20) for i in range(21)], width=4)
+        for sign in (-1, 1):
+            tip = at(middle + sign * span)
+            arrowhead(d, tip, math.radians(middle + sign * (span + 90 - math.degrees(head / (2 * r)))), length=head,
+                      spread=0.6)
+    save(img, "trackball", size=2 * SIZE)
+
+
 def rules():
     """A question mark in the interface face, for the Rules list."""
     from PIL import ImageFont
@@ -332,6 +353,7 @@ def main():
     stow()
     rules()
     peek()
+    trackball()
     next_arrow()
     back_arrow()
     chevron("page_next")

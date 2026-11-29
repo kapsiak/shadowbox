@@ -157,19 +157,15 @@ describe("interpret", function()
 		assert.equal(3, out[1].piece)
 	end)
 
-	it("turns a dragged piece about one axis per touch, holding it still meanwhile", function()
+	it("ignores a second finger while a piece is dragged, holding the piece still", function()
 		local state, out = interpret.new(100), {}
 		interpret.gesture(state, { kind = "drag_start", button = "primary", x = 0, y = 0 }, function() return { piece = 1 } end, out)
 		interpret.gesture(state, { kind = "drag_move", button = "primary", x = 5, y = 0, dx = 5, dy = 0, multi = true }, nil, out)
-		for _, step in ipairs({ { 0.1, 3 }, { 0.1, 0 }, { 0, 30 }, { 0.05, 0 } }) do
-			interpret.gesture(state, { kind = "two_finger", scale = 1, twist = step[1], dx = 0, dy = step[2] }, nil, out)
-		end
+		interpret.gesture(state, { kind = "two_finger", scale = 1.5, twist = 0.5, dx = 0, dy = 30 }, nil, out)
 		interpret.gesture(state, { kind = "second_up" }, nil, out)
 		interpret.gesture(state, { kind = "drag_move", button = "primary", x = 20, y = 0, dx = 15, dy = 0 }, nil, out)
-		assert.same({ "grab", "spin", "spin", "spin_end", "drag" }, kinds(out))
-		assert.same({ "vertical", "vertical" }, { out[2].about, out[3].about })
-		assert.near(-0.2, out[2].angle, 1e-9)
-		assert.equal(15, out[5].x)
+		assert.same({ "grab", "drag" }, kinds(out))
+		assert.equal(15, out[2].x)
 	end)
 
 	it("tips a dragged piece while the right button drags", function()

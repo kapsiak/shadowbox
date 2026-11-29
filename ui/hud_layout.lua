@@ -11,6 +11,7 @@ local rail = { "turn_left", "turn_right", "tip_away", "roll_right", "lift", "low
 local BUTTON_DP = 52
 local GAP = 0.22
 local RAIL_STEP = 1.2
+local HAND = 3
 
 local function place(out, id, x, y, size, group, enabled)
 	local b = { id = id, x = x, y = y, size = size, group = group, enabled = enabled ~= false }
@@ -61,12 +62,18 @@ function M.compute(screen, state)
 
 	local tray_h = h * M.TRAY_INSET + safe.bottom
 	local rail_x = state.left_handed and left + size / 2 or right - size / 2
+	local areas = {}
 	if state.piece_controls then
-		local available = top - size / 2 - gap - tray_h
+		local room = top - size / 2 - gap - tray_h
+		local hand = math.min(size * HAND, room * 0.4)
+		local hand_x = state.left_handed and left + hand / 2 or right - hand / 2
+		areas[1] = { id = "hand", x = hand_x, y = tray_h + gap + hand / 2, size = hand, active = state.turning }
+		local floor = tray_h + gap + hand
+		local available = top - size / 2 - gap - floor
 		local rail_size = math.min(size, available / (#rail * RAIL_STEP))
 		local step = rail_size * RAIL_STEP
-		local first = tray_h + available / 2 + step * (#rail - 1) / 2
-		for i, id in ipairs(rail) do
+		local first = floor + available / 2 + step * (#rail - 1) / 2
+		for i, id in ipairs(state.piece_buttons and rail or {}) do
 			place(buttons, id, rail_x, first - (i - 1) * step, rail_size, "rail").slide = state.left_handed and -1 or 1
 		end
 	end
@@ -99,6 +106,8 @@ function M.compute(screen, state)
 	return {
 		tooltip = tip,
 		buttons = buttons,
+		areas = areas,
+		hand = areas[1],
 		labels = labels,
 		tray = tray,
 		insets = {

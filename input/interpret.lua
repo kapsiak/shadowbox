@@ -178,14 +178,7 @@ function M.gesture(state, g, pick, out)
 			out[#out + 1] = { kind = "coast" }
 		end
 		state.drag, state.turning = nil, nil
-	elseif g.kind == "two_finger" and dragging_piece then
-		if g.start or not state.turning then
-			state.turning = { angle = 0, tip = 0 }
-		end
-		turnPiece(state, -g.twist, 2 * g.dy, out)
-	elseif g.kind == "second_up" and dragging_piece then
-		endTurn(state, out)
-	elseif g.kind == "two_finger" then
+	elseif g.kind == "two_finger" and not dragging_piece then
 		pinch(state, g, out)
 	elseif g.kind == "drag_cancel" then
 		if dragging_piece then

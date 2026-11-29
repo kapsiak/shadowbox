@@ -27,6 +27,13 @@ local function spread(items, cx, width, gap)
 	end
 end
 
+local function extent(sheet, rows, row, width, h)
+	local title_h = sheet.title and row * 1.2 or 0
+	local scene_h = sheet.scene and math.min(row * SCENE_ROWS, h * 0.4) or 0
+	local text_h = sheet.text and paragraphHeight(sheet.text, width, row * TEXT_SIZE) or 0
+	return title_h, scene_h, text_h, rows * row + (rows - 1) * row * 0.28 + title_h + scene_h + text_h
+end
+
 function M.sideBySide(screen)
 	return screen.w > screen.h * 1.2
 end
@@ -38,17 +45,19 @@ function M.compute(screen, sheet)
 	local side = sheet.side and M.sideBySide(screen)
 	local width = math.min(WIDTH_DP * screen.scale, w * (side and M.SIDE * 0.8 or 0.86))
 	local cx = side and screen.safe.left + w * M.SIDE * 0.55 or w / 2
-	local gap = row * 0.28
-	local title_h = sheet.title and row * 1.2 or 0
 	local rows = 0
 	for _, item in ipairs(sheet.items) do
 		rows = rows + (item.inline and 0 or 1)
 	end
 	rows = math.max(rows, sheet.rows or 0)
-	local scene_h = sheet.scene and math.min(row * SCENE_ROWS, h * 0.4) or 0
+	local title_h, scene_h, text_h, content_h = extent(sheet, rows, row, width, h)
+	local room = (h - screen.safe.top - screen.safe.bottom) * 0.94
+	if sheet.modal and content_h + row > room then
+		row = row * room / (content_h + row)
+		title_h, scene_h, text_h, content_h = extent(sheet, rows, row, width, h)
+	end
+	local gap = row * 0.28
 	local text_size = row * TEXT_SIZE
-	local text_h = sheet.text and paragraphHeight(sheet.text, width, text_size) or 0
-	local content_h = rows * row + (rows - 1) * gap + title_h + scene_h + text_h
 	local pad = sheet.modal and row * 0.5 or 0
 
 	local heading_em = measure.width(sheet.heading or "x", 1, HEADING_EM) + MARK_EM + MARK_GAP
@@ -59,9 +68,9 @@ function M.compute(screen, sheet)
 	elseif side then
 		top = h / 2 + content_h / 2 - heading_size
 	else
-		top = h * 0.36
+		top = math.max(h * 0.36, screen.safe.bottom + row * 0.8 + content_h)
 	end
-	local layout = { modal = sheet.modal, items = {} }
+	local layout = { modal = sheet.modal, items = {}, top = top }
 	if sheet.modal then
 		layout.card = { x = cx, y = top - content_h / 2, w = width + 2 * pad, h = content_h + 2 * pad }
 	end

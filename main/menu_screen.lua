@@ -14,7 +14,7 @@ local memo = require "core.memo"
 local M = {}
 
 local SPIN = math.rad(9)
-local INSETS = { left = 0, right = 0, top = 0.17, bottom = 0.4 }
+local BOTTOM = 0.4
 local SIDE_INSETS = { left = panel_layout.SIDE, right = 0.03, top = 0.12, bottom = 0.12 }
 local ZOOM, SIDE_ZOOM = 0.78, 1.15
 
@@ -28,6 +28,7 @@ function M.enter(showcase, pool, rules)
 		interpreter = interpret.new(1),
 		display = { poses = showcase.solution, evaluation = core_rules.evaluate(showcase, { poses = showcase.solution }) },
 		rules = rules, card_scene = card_scene.new(pool), lens_inputs = {},
+		insets = { left = 0, right = 0, top = 0.17, bottom = BOTTOM },
 	}
 	screen.rig.goal.pitch = math.rad(-22)
 	screen.rig.goal.zoom, screen.rig.current.zoom = ZOOM, ZOOM
@@ -92,16 +93,19 @@ function M.present(screen, dt, info)
 		screen.rig.goal.yaw = screen.rig.goal.yaw + SPIN * dt
 	end
 	local side = panel_layout.sideBySide(info)
+	local sheet = M.layout(screen, info)
+	if #screen.sheets == 1 and sheet then
+		screen.insets.bottom = math.max(BOTTOM, sheet.top / h + 0.03)
+	end
 	screen.rig.goal.zoom = side and SIDE_ZOOM or ZOOM
-	if orbit.step(screen.rig, dt) or memo.changed(screen.lens_inputs, w, h, side) then
-		local position, rotation, fov, near, far = orbit.lens(screen.rig, w / h, side and SIDE_INSETS or INSETS)
+	if orbit.step(screen.rig, dt) or memo.changed(screen.lens_inputs, w, h, side, screen.insets.bottom) then
+		local position, rotation, fov, near, far = orbit.lens(screen.rig, w / h, side and SIDE_INSETS or screen.insets)
 		cameras.set("board", position, rotation, fov, w / h, near, far)
 		screen.eye = orbit.eyeDirection(screen.rig)
 	end
 	board_view.configure(screen.board, info.settings)
 	board_view.present(screen.board, screen.display, nil, nil)
 	board_view.step(screen.board, dt, screen.eye, 0)
-	local sheet = M.layout(screen, info)
 	models.publish("panel", sheet)
 	card_scene.present(screen.card_scene, sheets.cardLevel(screen), sheet and sheet.scene, dt, info.settings)
 end

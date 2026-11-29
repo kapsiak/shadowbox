@@ -3,6 +3,9 @@ local play = require "game.play"
 local interpret = require "input.interpret"
 local board_view = require "view.board_view"
 local tray_view = require "view.tray_view"
+local hand_view = require "view.hand_view"
+local orient = require "core.orient"
+local mat3 = require "core.mat3"
 local board_pool = require "view.board_pool"
 local orbit = require "view.orbit"
 local pick = require "view.pick"
@@ -21,6 +24,8 @@ local memo = require "core.memo"
 local M = {}
 
 local TRAY_BACKDROP = "/tray_backdrop#mesh"
+local HAND_BACKDROP = "/hand_backdrop#mesh"
+local NONE = vmath.vector4()
 local TIP_DELAY = 0.45
 
 local PEEK_RATE = 14
@@ -29,6 +34,8 @@ local CHAPTER_DELAY = 1.2
 local LIFT_DP = 70
 local TURN_DP = 80
 local TIP_LOCK_DP = 8
+local SCREEN_RIGHT = vmath.vector3(1, 0, 0)
+local SCREEN_UP = vmath.vector3(0, 1, 0)
 
 local function shownTip(tip)
 	return tip and not tip.pressed and tip.t >= TIP_DELAY and tip.id or nil
@@ -57,6 +64,7 @@ function M.enter(pack, index, pool, factories, saved, session, rules, seen)
 		slot = slot,
 		board = slot.board,
 		tray = tray_view.create(lvl, factories, slot.buffers),
+		hand = hand_view.create(lvl, factories, slot.buffers),
 		rig = orbit.new(board_view.bounds(lvl)),
 		rules = rules, card_scene = card_scene.new(pool),
 		peek = false, peek_amount = 0, hud_inputs = {}, ui = {},
@@ -73,7 +81,9 @@ function M.exit(screen)
 	card_scene.release(screen.card_scene)
 	board_pool.release(screen.slot)
 	tray_view.destroy(screen.tray)
-	go.set(TRAY_BACKDROP, "rect", vmath.vector4())
+	hand_view.destroy(screen.hand)
+	go.set(TRAY_BACKDROP, "rect", NONE)
+	go.set(HAND_BACKDROP, "rect", NONE)
 	cameras.clear("tray")
 	models.publish("hud", nil)
 	models.publish("panel", nil)
@@ -92,12 +102,14 @@ function M.layout(screen, info)
 	screen.info = info
 	local piece_controls, can_undo, can_redo = s.selected ~= nil and not screen.solved, play.canUndo(s), play.canRedo(s)
 	local tip = #screen.sheets == 0 and shownTip(screen.tip) or nil
-	if memo.changed(screen.hud_inputs, info.geometry, prefs.left_handed, prefs.bindings, piece_controls, can_undo,
-		can_redo, screen.solved, screen.peek, tip) then
+	local turning = screen.hand_turn ~= nil
+	if memo.changed(screen.hud_inputs, info.geometry, prefs.left_handed, prefs.piece_buttons, prefs.bindings,
+		piece_controls, turning, can_undo, can_redo, screen.solved, screen.peek, tip) then
 		screen.hud = hud_layout.compute(info, {
 			piece_controls = piece_controls, can_undo = can_undo, can_redo = can_redo,
 			title = s.level.name, subtitle = screen.subtitle, solved = screen.solved,
-			left_handed = prefs.left_handed, peek = screen.peek, tip = tipFor(tip, prefs.bindings),
+			left_handed = prefs.left_handed, piece_buttons = prefs.piece_buttons, turning = turning,
+			peek = screen.peek, tip = tipFor(tip, prefs.bindings),
 		})
 	end
 	return screen.hud
@@ -107,7 +119,7 @@ function M.hit(screen, x, y)
 	if #screen.sheets > 0 then
 		return sheets.hit(screen, x, y)
 	end
-	return hit.find(screen.hud.buttons, x, y)
+	return hit.find(screen.hud.areas, x, y) or hit.find(screen.hud.buttons, x, y)
 end
 
 function M.button(screen, ev, intents)
@@ -116,6 +128,8 @@ function M.button(screen, ev, intents)
 			models.pressed("panel", ev.id)
 		end
 		sheets.control(screen, ev, intents)
+	elseif ev.id == "hand" then
+		intents[#intents + 1] = { kind = "hand", phase = ev.phase, x = ev.x, y = ev.y }
 	elseif ev.phase == "press" then
 		if screen.tip then
 			screen.tip.pressed = true
@@ -197,6 +211,35 @@ local function respond(screen, done, cue)
 	elseif screen.session.selected then
 		board_view.shake(screen.board, screen.session.selected)
 		audio.cue("refuse")
+	end
+end
+
+local function turnHand(screen, intent)
+	local s, t = screen.session, screen.hand_turn
+	if intent.phase == "press" then
+		local id = s.selected
+		screen.hand_turn = id and { free = orient.matrix(play.orientationOf(s, id)), x = intent.x, y = intent.y }
+		return
+	elseif not t then
+		return
+	elseif intent.phase == "release" then
+		screen.hand_turn = nil
+		local refused = play.display(s).invalid ~= nil
+		if play.twistEnd(s) then
+			audio.cue("place")
+		elseif refused then
+			respond(screen, false)
+		end
+		return
+	end
+	local quarter = math.pi / 2 / (TURN_DP * screen.info.scale)
+	local dx, dy = intent.x - t.x, intent.y - t.y
+	t.x, t.y = intent.x, intent.y
+	local right = toTable(vmath.rotate(screen.rotation, SCREEN_RIGHT))
+	local up = toTable(vmath.rotate(screen.rotation, SCREEN_UP))
+	t.free = mat3.mul(mat3.rotation(right, -dy * quarter), mat3.mul(mat3.rotation(up, dx * quarter), t.free))
+	if play.twist(s, orient.nearest(t.free), toTable(-screen.eye)) then
+		audio.cue("turn")
 	end
 end
 
@@ -292,6 +335,8 @@ function M.apply(screen, intent, dt)
 		elseif placed then
 			audio.cue("place")
 		end
+	elseif kind == "hand" then
+		turnHand(screen, intent)
 	elseif kind == "spin" then
 		if spinPiece(screen, intent) then
 			audio.cue("turn")
@@ -377,12 +422,20 @@ function M.present(screen, dt, info)
 	ui.selected, ui.hovered, ui.pointer, ui.held = s.selected, screen.hovered, screen.pointer, s.held
 	tray_view.present(screen.tray, display, ui, w, h, hud_layout.TRAY_INSET, screen.rotation)
 	tray_view.step(screen.tray, dt)
+	hand_view.configure(screen.hand, info.settings)
+	local turn = screen.hand_turn
+	hand_view.present(screen.hand, screen.tray, layout.hand, s.selected,
+		s.selected and play.orientationOf(s, s.selected), turn and turn.free)
+	hand_view.step(screen.hand, screen.tray, dt)
 
 	if layout ~= screen.backdrop_layout then
 		screen.backdrop_layout = layout
 		local t = layout.tray
 		go.set(TRAY_BACKDROP, "rect", vmath.vector4(t.x, t.y, t.w, t.h))
 		go.set(TRAY_BACKDROP, "screen", vmath.vector4(w, h, 0, 0))
+		local hand = layout.hand
+		go.set(HAND_BACKDROP, "rect", hand and vmath.vector4(hand.x - hand.size / 2, hand.y - hand.size / 2, hand.size, hand.size) or NONE)
+		go.set(HAND_BACKDROP, "screen", vmath.vector4(w, h, 0, 0))
 	end
 	models.publish("hud", layout)
 	local sheet = sheets.layout(screen, info)

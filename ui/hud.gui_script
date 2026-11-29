@@ -12,6 +12,7 @@ local SHADOW = theme.vec(theme.ui.shadow)
 local LIFT = theme.ui.lift
 local EASE_RATE = 14
 local PULSE = 0.86
+local RING_IDLE = 0.4
 
 local function createButton(id)
 	local shadow = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -75,6 +76,28 @@ local function drawTooltip(self, spec, k)
 	draw.placeBar(tip.shadow, t.x, t.y - t.h * LIFT, t.w, t.h, draw.withAlpha(SHADOW, tip.shown))
 	draw.placeBar(tip.face, t.x, t.y, t.w, t.h, draw.withAlpha(FACE, tip.shown))
 	draw.setText(tip.text, "body", t.text, t.x, t.y, t.size, draw.withAlpha(TEXT.body, tip.shown))
+end
+
+local function drawRing(self, spec, k)
+	local ring = self.ring
+	if not ring then
+		local node = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+		gui.set_texture(node, "hud")
+		gui.play_flipbook(node, "trackball")
+		gui.set_enabled(node, false)
+		ring = { node = node, shown = 0, drawn = {} }
+		self.ring = ring
+	end
+	ring.shown = motion.ease(ring.shown, spec and (spec.active and 1 or RING_IDLE) or 0, k)
+	ring.last = spec or ring.last
+	local r = ring.last
+	if not r or not memo.changed(ring.drawn, r, ring.shown) then
+		return
+	end
+	gui.set_enabled(ring.node, ring.shown > 0.01)
+	gui.set_screen_position(ring.node, vmath.vector3(r.x, r.y, 0))
+	gui.set_size(ring.node, vmath.vector3(r.size, r.size, 0))
+	gui.set_color(ring.node, draw.withAlpha(ICON, ring.shown))
 end
 
 local function createLabel(spec)
@@ -165,6 +188,7 @@ function update(self, dt)
 	end
 	updateLabels(self, layout, k, covered)
 	drawTooltip(self, not covered and layout.tooltip or nil, k)
+	drawRing(self, not covered and layout.hand or nil, k)
 	for id, b in pairs(self.buttons) do
 		local spec = present[id]
 		b.shown = (covered and not spec) and 0 or motion.ease(b.shown, spec and 1 or 0, k)

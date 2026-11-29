@@ -6,6 +6,7 @@ local orient = require "core.orient"
 local grid = require "core.grid"
 local raycast = require "core.raycast"
 local shape = require "core.shape"
+local mat3 = require "core.mat3"
 
 local M = {}
 
@@ -283,11 +284,16 @@ local function heldAt(d)
 	return not d.dir and d.pivot
 end
 
+local function centerOf(d)
+	return d.spin and d.spin.center or d.center
+end
+
 local function score(d, c)
 	local p, o = c.pose.cell, d.offset
-	if d.spin then
+	local center = centerOf(d)
+	if center then
 		local m = d.middle
-		local away = distance({ p[1] + m[1] + 0.5, p[2] + m[2] + 0.5, p[3] + m[3] + 0.5 }, d.spin.center)
+		local away = distance({ p[1] + m[1] + 0.5, p[2] + m[2] + 0.5, p[3] + m[3] + 0.5 }, center)
 		return away <= PIVOT_REACH and away - FIT * c.snug or nil
 	end
 	local x, y, z = p[1] + o[1] + 0.5, p[2] + o[2] + 0.5, p[3] + o[3] + 0.5
@@ -318,10 +324,10 @@ local function choose(d)
 end
 
 local function aimed(d)
-	local cell = {}
-	if d.spin then
+	local cell, center = {}, centerOf(d)
+	if center then
 		for b = 1, 3 do
-			cell[b] = math.floor(d.spin.center[b] - d.middle[b]) + d.shift[b]
+			cell[b] = math.floor(center[b] - d.middle[b]) + d.shift[b]
 		end
 		return cell
 	end
@@ -347,7 +353,7 @@ local function preview(s, d, pose, ok)
 end
 
 local function updateCandidate(s, d)
-	if not (d.dir or d.spin or heldAt(d)) then
+	if not (d.dir or centerOf(d) or heldAt(d)) then
 		return
 	end
 	d.candidates = d.candidates or candidatesOf(s, d)
@@ -404,38 +410,6 @@ function M.dragTo(s, origin, dir)
 	updateCandidate(s, d)
 end
 
-local IDENTITY = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
-
-local function mul(a, b)
-	local r = {}
-	for i = 0, 2 do
-		for j = 1, 3 do
-			r[i * 3 + j] = a[i * 3 + 1] * b[j] + a[i * 3 + 2] * b[3 + j] + a[i * 3 + 3] * b[6 + j]
-		end
-	end
-	return r
-end
-
-local function transpose(m)
-	return { m[1], m[4], m[7], m[2], m[5], m[8], m[3], m[6], m[9] }
-end
-
-local function rotation(axis, angle)
-	local x, y, z = axis[1], axis[2], axis[3]
-	local c, s = math.cos(angle), math.sin(angle)
-	local t = 1 - c
-	return {
-		t * x * x + c, t * x * y - s * z, t * x * z + s * y,
-		t * x * y + s * z, t * y * y + c, t * y * z - s * x,
-		t * x * z - s * y, t * y * z + s * x, t * z * z + c,
-	}
-end
-
-local function apply(m, v)
-	return { m[1] * v[1] + m[2] * v[2] + m[3] * v[3], m[4] * v[1] + m[5] * v[2] + m[6] * v[3],
-		m[7] * v[1] + m[8] * v[2] + m[9] * v[3] }
-end
-
 function M.spin(s, axis, angle)
 	local d = s.drag
 	local c = d and d.candidate
@@ -446,21 +420,77 @@ function M.spin(s, axis, angle)
 		local base, p = orient.matrix(d.orient), c.pose.cell
 		local m = middleOf(s.level, d.piece, c.pose.orient)
 		local center = { p[1] + m[1] + 0.5, p[2] + m[2] + 0.5, p[3] + m[3] + 0.5 }
-		d.spin = { free = IDENTITY, base = base, grip = apply(transpose(base), d.offset), center = center }
+		d.spin = { free = mat3.identity, base = base, grip = mat3.apply(mat3.transpose(base), d.offset), center = center }
 	end
 	local sp = d.spin
-	sp.free = mul(rotation(axis, angle), sp.free)
-	local n = orient.nearest(mul(sp.free, sp.base))
+	sp.free = mat3.mul(mat3.rotation(axis, angle), sp.free)
+	local n = orient.nearest(mat3.mul(sp.free, sp.base))
 	if n == d.orient then
 		return false
 	end
-	local offset = apply(orient.matrix(n), sp.grip)
+	local offset = mat3.apply(orient.matrix(n), sp.grip)
 	for a = 1, 3 do
 		offset[a] = math.floor(offset[a] + 0.5)
 	end
 	d.orient, d.offset, d.candidates = n, offset, nil
 	updateCandidate(s, d)
 	return true
+end
+
+local function regrip(d, n)
+	local grip = mat3.apply(mat3.transpose(orient.matrix(d.orient)), d.offset)
+	local offset = mat3.apply(orient.matrix(n), grip)
+	for a = 1, 3 do
+		offset[a] = math.floor(offset[a] + 0.5)
+	end
+	return offset
+end
+
+local function turnInPlace(s, id, from, dir)
+	local m, p = middleOf(s.level, id, from.orient), from.cell
+	local d = { piece = id, from = from, orient = from.orient, offset = { 0, 0, 0 }, shift = { 0, 0, 0 }, axis = 2,
+		selected = id, center = { p[1] + m[1] + 0.5, p[2] + m[2] + 0.5, p[3] + m[3] + 0.5 },
+		candidate = { pose = from, ok = true } }
+	d.wall_x, d.wall_z = wallsBehind(dir)
+	s.drag = d
+	return d
+end
+
+-- The selected piece takes orientation n: a carried piece turns about the cube held, a placed one
+-- about its middle (committed by twistEnd), a tray piece keeps it.
+function M.twist(s, n, dir)
+	local id = s.selected
+	if not id then
+		return false
+	end
+	local d = s.drag
+	local from = not d and M.current(s).poses[id]
+	if not (d or from) then
+		local changed = (s.held[id] or orient.identity) ~= n
+		s.held[id] = n
+		return changed
+	end
+	d = d or turnInPlace(s, id, from, dir)
+	if n == d.orient then
+		return false
+	end
+	d.spin = nil
+	d.offset, d.orient, d.candidates = regrip(d, n), n, nil
+	updateCandidate(s, d)
+	return true
+end
+
+function M.twistEnd(s)
+	return s.drag and s.drag.center and M.drop(s) or false
+end
+
+function M.orientationOf(s, id)
+	local d = s.drag
+	if d and d.piece == id then
+		return d.orient
+	end
+	local pose = M.current(s).poses[id]
+	return pose and pose.orient or s.held[id] or orient.identity
 end
 
 function M.settle(s)
@@ -478,7 +508,7 @@ function M.spinning(s)
 	end
 	local p, m, at = c.pose.cell, middleOf(s.level, d.piece, c.pose.orient), sp.center
 	local moved = { p[1] + m[1] + 0.5 - at[1], p[2] + m[2] + 0.5 - at[2], p[3] + m[3] + 0.5 - at[3] }
-	return mul(mul(sp.free, sp.base), transpose(orient.matrix(c.pose.orient))), at, moved
+	return mat3.mul(mat3.mul(sp.free, sp.base), mat3.transpose(orient.matrix(c.pose.orient))), at, moved
 end
 
 function M.cancel(s)
