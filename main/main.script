@@ -19,7 +19,7 @@ local storage = require "main.storage"
 local menu_screen = require "main.menu_screen"
 local play_screen = require "main.play_screen"
 local select_screen = require "main.select_screen"
-local pose_screen = require "main.pose_screen"
+local stage = require "main.stage"
 local board_pool = require "view.board_pool"
 local thumbs = require "view.thumbs"
 local progress = require "game.progress"
@@ -101,7 +101,7 @@ local function screenInfo(self)
 		info.geometry = info.geometry + 1
 		self.resized = false
 	end
-	local scale = info.display_scale * self.settings.ui_scale
+	local scale = (self.stage_scale or info.display_scale) * self.settings.ui_scale
 	if scale ~= info.scale then
 		info.scale, info.geometry = scale, info.geometry + 1
 	end
@@ -147,6 +147,7 @@ local function continueTarget(self)
 end
 
 local function changeScreen(self, request)
+	self.staging, self.stage_scale = false, nil
 	local to = request.to
 	if to == "menu" then
 		switchTo(self, menu_screen.enter(self.showcase, self.pool, self.rules))
@@ -227,6 +228,15 @@ local function debugKey(self, g)
 	return true
 end
 
+-- Debug builds only: the Automation Bridge stages screens (main/stage); nothing staged is
+-- recorded in the save until the screen is left.
+local function applyStage(self, s)
+	local info, touch = self.info, mobile or s.touch
+	info.has_keyboard, info.can_quit, info.geometry = not touch, not (touch or html5), info.geometry + 1
+	self.staging, self.stage_scale = true, s.scale
+	switchTo(self, stage.enter(self, s))
+end
+
 local function gather(self, info)
 	if #self.raw_input == 0 then
 		return none
@@ -272,6 +282,9 @@ local function chapterNews(self, screen)
 end
 
 local function record(self)
+	if self.staging then
+		return
+	end
 	local screen = self.screen
 	local visited = screen.module.shownPack and screen.module.shownPack(screen)
 	if visited and not self.saved.visited[visited.id] then
@@ -379,8 +392,12 @@ function init(self)
 	switchTo(self, menu_screen.enter(self.showcase, self.pool, self.rules))
 	if is_debug and automation_bridge then
 		automation_bridge.command("third_angle.pose", function(pose)
-			self.pose = pose
-			return { posed = true }
+			self.stage_request = { pose = pose }
+			return { staged = true }
+		end)
+		automation_bridge.command("third_angle.stage", function(s)
+			self.stage_request = s
+			return { staged = true }
 		end)
 	end
 	audio.startMusic()
@@ -391,9 +408,9 @@ end
 
 function update(self, dt)
 	self.time = self.time + dt
-	if self.pose then
-		switchTo(self, pose_screen.enter(self.pose, self.pool))
-		self.pose = nil
+	if self.stage_request then
+		applyStage(self, self.stage_request)
+		self.stage_request = nil
 	end
 	local info = screenInfo(self)
 	local screen = self.screen

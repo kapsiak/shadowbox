@@ -95,35 +95,52 @@ def tiling(size):
     return n, (math.ceil(w / n), math.ceil(h / n))
 
 
+def backbuffer(port, want):
+    """Waits for the backbuffer to settle near want and returns its size."""
+    got = None
+    for _ in range(40):
+        size = bridgeCall(port, "GET", "screen")["backbuffer"]
+        size = size["width"], size["height"]
+        if size == got or abs(size[0] - want[0]) <= 2 and abs(size[1] - want[1]) <= 2:
+            return size
+        got = size
+        time.sleep(0.1)
+    return got
+
+
 def resizeWindow(port, w, h):
-    """Sizes the backbuffer to w by h (the bridge takes window sizes in scaled units) and returns
-    the size it reached, which may be a pixel off."""
-    scale = bridgeCall(port, "GET", "screen")["display"]["scale"]
-    bridgeCall(port, "PUT", "screen", {"width": round(w * scale), "height": round(h * scale)})
-    for _ in range(100):
-        got = bridgeCall(port, "GET", "screen")["backbuffer"]
-        got = got["width"], got["height"]
+    """Sizes the backbuffer to w by h and returns the size it reached, which may be a pixel off.
+    The bridge sizes the window in units that may differ from backbuffer pixels (display
+    scaling), so a first request measures the ratio and a second corrects for it."""
+    request = w, h
+    for _ in range(3):
+        bridgeCall(port, "PUT", "screen", {"width": request[0], "height": request[1]})
+        got = backbuffer(port, (w, h))
         if abs(got[0] - w) <= 2 and abs(got[1] - h) <= 2:
             return got
-        time.sleep(0.05)
+        request = round(request[0] * w / got[0]), round(request[1] * h / got[1])
     sys.exit(f"the window did not reach {w}x{h} (got {got[0]}x{got[1]}); lower MAX_WINDOW")
 
 
-def pose(port, spec):
-    data = dict(POSE, **spec, source=SCULPTURE.read_text())
-    accepted = bridgeCall(port, "POST", "commands", {"name": "third_angle.pose", "data": json.dumps(data), "timeout_ms": 10000})
-    command = accepted.get("id", accepted.get("command_id"))
+def command(port, name, data):
+    """Runs a named Lua command registered in the game and waits for it."""
+    accepted = bridgeCall(port, "POST", "commands", {"name": name, "data": json.dumps(data), "timeout_ms": 10000})
+    command_id = accepted.get("id", accepted.get("command_id"))
     for _ in range(200):
-        status = bridgeCall(port, "GET", "commands", params=f"?id={command}")
+        status = bridgeCall(port, "GET", "commands", params=f"?id={command_id}")
         if status.get("state") == "completed":
             return
         if status.get("state") in ("failed", "cancelled", "timed_out"):
-            raise RuntimeError(f"pose command {status.get('state')}: {status.get('error')}")
+            raise RuntimeError(f"{name} {status.get('state')}: {status.get('error')}")
         time.sleep(0.05)
 
 
-def screenshot(port):
-    receipt = bridgeCall(port, "GET", "screenshot", params="?after_frames=20")
+def pose(port, spec):
+    command(port, "third_angle.pose", dict(POSE, **spec, source=SCULPTURE.read_text()))
+
+
+def screenshot(port, after_frames=20):
+    receipt = bridgeCall(port, "GET", "screenshot", params=f"?after_frames={after_frames}")
     capture = receipt["capture_id"]
     for _ in range(400):
         status = bridgeCall(port, "GET", "screenshot/status", params=f"?capture_id={capture}")

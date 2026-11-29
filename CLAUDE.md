@@ -38,6 +38,10 @@ The title lives only in `game.project` (`[project] title`) and is read at runtim
   `third_angle.pose` (`main/pose_screen`, debug only), drawn at 2x in tiles that fit the window
   and stitched into `store/raw/`; `compose [names]` adds the wordmark at each store's sizes into
   `store/<store>/` (Steam capsules, hero, logo; itch cover, banner; Play feature graphic; icons).
+- Store screenshots: `python3 tools/screenshots.py [-s desktop,apple,google_play] [shots]` stages
+  real screens through `third_angle.stage` (`main/stage`, debug only: levels with the lowest
+  pieces placed, a rule card, the select, the menu; phone sets force the touch interface at a
+  phone's scale) into `store/screenshots/<set>/`. Un-maximize the game window first.
 - Regenerate icons / sounds: `python3 tools/make_icons.py` (also the web splash `web/splash.png`
   and the desktop app icons), `python3 tools/make_sounds.py`
   (then refresh `ui/hud.atlas` from `ui/icons/*.png`). New or updated fonts: run
