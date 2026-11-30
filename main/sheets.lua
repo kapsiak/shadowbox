@@ -31,7 +31,7 @@ end
 local builders = {
 	main_menu = function(info)
 		return content.mainMenu(info.title, info.version, info.can_continue, next(info.seen) ~= nil, info.can_quit,
-			info.solved, info.total, info.ephemeral_storage)
+			info.solved, info.total, info.on_web)
 	end,
 	chapter = function(_, screen) return content.chapterNews(screen.news) end,
 	credits = function(info) return content.credits(info.title) end,
@@ -146,9 +146,6 @@ function M.apply(screen, intent)
 		return { quit = true }
 	elseif id == "storage" then
 		M.open(screen, "storage")
-	elseif id == "own_tab" then
-		M.close(screen)
-		return { own_tab = true }
 	elseif id == "reset_progress" then
 		M.open(screen, "confirm_reset")
 	elseif id == "confirm_reset" then

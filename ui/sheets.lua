@@ -13,7 +13,7 @@ function M.mainMenu(
 	can_quit,
 	solved,
 	total,
-	ephemeral_storage
+	on_web
 )
 	local items = {
 		{
@@ -29,8 +29,8 @@ function M.mainMenu(
 	end
 	items[#items + 1] = { id = "settings", kind = "button", label = "Settings" }
 	items[#items + 1] = { id = "credits", kind = "button", label = "Credits" }
-	if ephemeral_storage then
-		items[#items + 1] = { id = "storage", kind = "button", label = "Keep your progress" }
+	if on_web then
+		items[#items + 1] = { id = "storage", kind = "button", label = "Saving in browsers" }
 	end
 	if can_quit then
 		items[#items + 1] =
@@ -104,13 +104,13 @@ end
 
 function M.storage()
 	return {
-		title = "Keep your progress",
+		title = "Saving in browsers",
 		modal = true,
-		text = "Safari does not keep progress for games played inside another page.\n\n"
-			.. "Play in a tab of its own to save progress.",
+		text = "Browsers may erase your progress. Apple IOS devices are particulary aggressive in erasing web data.\n"
+			.. "If your progress is lost, every level can be opened again from "
+			.. "Settings > Game > Open all levels.",
 		items = {
-			{ id = "own_tab", kind = "button", label = "Open in a new tab", primary = true },
-			{ id = "done", kind = "button", label = "Not now" },
+			{ id = "done", kind = "button", label = "Done", primary = true, footer = true },
 		},
 	}
 end
