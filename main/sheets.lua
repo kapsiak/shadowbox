@@ -31,10 +31,11 @@ end
 local builders = {
 	main_menu = function(info)
 		return content.mainMenu(info.title, info.version, info.can_continue, next(info.seen) ~= nil, info.can_quit,
-			info.solved, info.total)
+			info.solved, info.total, info.ephemeral_storage)
 	end,
 	chapter = function(_, screen) return content.chapterNews(screen.news) end,
 	credits = function(info) return content.credits(info.title) end,
+	storage = function() return content.storage() end,
 	rule = function(info, screen) return content.rule(screen.rules[screen.cards[1]], #screen.cards > 1, not info.has_keyboard) end,
 	rules = function(info, screen) return content.rules(screen.rules, info.seen) end,
 	pause = function() return content.pause() end,
@@ -143,6 +144,11 @@ function M.apply(screen, intent)
 		M.open(screen, "credits")
 	elseif id == "quit" then
 		return { quit = true }
+	elseif id == "storage" then
+		M.open(screen, "storage")
+	elseif id == "own_tab" then
+		M.close(screen)
+		return { own_tab = true }
 	elseif id == "reset_progress" then
 		M.open(screen, "confirm_reset")
 	elseif id == "confirm_reset" then

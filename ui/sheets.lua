@@ -12,7 +12,8 @@ function M.mainMenu(
 	has_rules,
 	can_quit,
 	solved,
-	total
+	total,
+	ephemeral_storage
 )
 	local items = {
 		{
@@ -28,6 +29,9 @@ function M.mainMenu(
 	end
 	items[#items + 1] = { id = "settings", kind = "button", label = "Settings" }
 	items[#items + 1] = { id = "credits", kind = "button", label = "Credits" }
+	if ephemeral_storage then
+		items[#items + 1] = { id = "storage", kind = "button", label = "Keep your progress" }
+	end
 	if can_quit then
 		items[#items + 1] =
 			{ id = "quit", kind = "button", label = "Quit", inline = true }
@@ -95,6 +99,19 @@ function M.chapterNews(news)
 		modal = true,
 		text = opened and news.complete .. "\n\n" .. opened or news.complete,
 		items = items,
+	}
+end
+
+function M.storage()
+	return {
+		title = "Keep your progress",
+		modal = true,
+		text = "Safari does not keep progress for games played inside another page.\n\n"
+			.. "Play in a tab of its own to save progress.",
+		items = {
+			{ id = "own_tab", kind = "button", label = "Open in a new tab", primary = true },
+			{ id = "done", kind = "button", label = "Not now" },
+		},
 	}
 end
 

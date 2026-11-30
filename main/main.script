@@ -13,7 +13,8 @@
 --   present(screen, dt, info), exit(screen); optionally shownPack(screen) -> the pack on screen
 --   (recorded as visited)
 -- Requests: { to = "menu" | "select" | "continue" | "next" | "play", pack, index, chapter },
---           { setting = key, value = v }, { reset_progress = true }, { seen = card id }, { quit = true }
+--           { setting = key, value = v }, { reset_progress = true }, { seen = card id }, { quit = true },
+--           { own_tab = true }
 local catalog_loader = require "main.catalog"
 local storage = require "main.storage"
 local menu_screen = require "main.menu_screen"
@@ -88,6 +89,18 @@ local function canFullscreen()
 end
 
 local can_fullscreen = defos ~= nil and canFullscreen()
+
+-- WebKit (Safari, and every browser on iOS) keeps the storage of a game embedded in another
+-- site's page only for the session, so progress made there is lost; in a tab of its own it is
+-- kept. Detected from the user agent: Chromium and Firefox keep embedded storage.
+local function storageIsEphemeral()
+	if not html5 then
+		return false
+	end
+	local js = "window.self !== window.top && /AppleWebKit/.test(navigator.userAgent) && "
+		.. "!/Chrome|Chromium|Edg|OPR|Firefox|Android/.test(navigator.userAgent)"
+	return html5.run(js) == "true"
+end
 
 local function screenInfo(self)
 	local info = self.info
@@ -206,6 +219,8 @@ local function handle(self, request)
 	elseif request.quit then
 		flush(self)
 		sys.exit(0)
+	elseif request.own_tab then
+		sys.open_url(html5.run("location.href"), { target = "_blank" })
 	end
 end
 
@@ -346,6 +361,7 @@ function init(self)
 	self.info = {
 		w = 0, h = 0, display_scale = 1, scale = 0, geometry = 0, safe = {},
 		can_fullscreen = can_fullscreen, has_keyboard = not mobile, can_quit = not html5 and not mobile,
+		ephemeral_storage = storageIsEphemeral(),
 		title = sys.get_config_string("project.title", ""),
 		version = sys.get_config_string("project.version", ""),
 	}
